@@ -214,6 +214,19 @@ class SleepTimerTest {
         }
 
         @Test
+        fun `refresh preserves the deadline while the clock is advancing`() {
+            val advancingClock = object : DeviceClock {
+                override fun elapsedMillis() = clock.elapsed++
+                override fun wallMillis() = clock.wall
+            }
+            val running = SleepTimer(display, trigger, advancingClock, { settings })
+            val original = running.start(3.minutes).started()
+            assertEquals(original.deadline, running.refresh().started().deadline)
+            assertEquals(original.deadline, running.reduce().started().deadline)
+            assertEquals(original.deadline + settings.increment.inWholeMilliseconds, running.extend().started().deadline)
+        }
+
+        @Test
         fun `adjustments read the latest settings`() {
             timer.start(20.minutes)
             settings = settings.copy(increment = 1.minutes)
