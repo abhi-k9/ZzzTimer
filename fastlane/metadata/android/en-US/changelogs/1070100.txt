@@ -1,0 +1,2 @@
+• Updated the settings rows and sliders for Material 3 1.5. Android 8.0 and later are supported.
+• Updated the Android build tools and patched Guava in the build and lint dependencies.
