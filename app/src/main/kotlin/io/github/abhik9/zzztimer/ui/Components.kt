@@ -19,14 +19,12 @@ import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -125,20 +123,23 @@ internal fun SliderItem(
     onChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Follows the slider while it is dragged.
-    var current by remember(value) { mutableIntStateOf(value) }
-    val currentLabel = label(current)
+    // Keep drag updates local. Preferences are written once at the end of the gesture.
+    val slider = remember(value, range, step) {
+        SliderState(
+            value.toFloat(),
+            steps = (range.last - range.first) / step - 1,
+            trackRange = range.first.toFloat()..range.last.toFloat(),
+        )
+    }
+    val currentLabel = label(slider.value.roundToInt())
     ListItem(
-        headlineContent = { Text(stringResource(title)) },
         supportingContent = {
             Column {
                 Text(stringResource(description))
                 Slider(
-                    value = current.toFloat(),
-                    onValueChange = { current = it.roundToInt() },
-                    onValueChangeFinished = { onChange(current) },
-                    valueRange = range.first.toFloat()..range.last.toFloat(),
-                    steps = (range.last - range.first) / step - 1,
+                    state = slider,
+                    onValueChange = { slider.value = it },
+                    onValueChangeFinished = { onChange(slider.value.roundToInt()) },
                     modifier = Modifier.semantics { stateDescription = currentLabel },
                 )
             }
@@ -146,7 +147,7 @@ internal fun SliderItem(
         trailingContent = { Text(currentLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) },
         colors = settingsItemColors(),
         modifier = modifier,
-    )
+    ) { Text(stringResource(title)) }
 }
 
 @Composable
@@ -157,12 +158,11 @@ internal fun SwitchItem(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) = ListItem(
-    headlineContent = { Text(stringResource(title)) },
     supportingContent = { Text(stringResource(description)) },
     trailingContent = { Switch(checked = checked, onCheckedChange = null) },
     colors = settingsItemColors(),
     modifier = modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
-)
+) { Text(stringResource(title)) }
 
 /** A time of the day, in [minute]s, in the user's time format. */
 @Composable

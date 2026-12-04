@@ -22,6 +22,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -107,12 +108,13 @@ private fun ShakeTestDialog(level: Int, onLevelChange: (Int) -> Unit, onDismiss:
                     )
                 }
                 Text(stringResource(R.string.shake_strength_title), style = MaterialTheme.typography.labelLarge)
-                Slider(
+                val slider = rememberSliderState(
                     value = level.toFloat(),
-                    onValueChange = { onLevelChange(it.roundToInt()) },
-                    valueRange = ShakeSetting.range.first.toFloat()..ShakeSetting.range.last.toFloat(),
                     steps = ShakeSetting.range.last - ShakeSetting.range.first - 1,
+                    trackRange = ShakeSetting.range.first.toFloat()..ShakeSetting.range.last.toFloat(),
                 )
+                slider.value = level.toFloat()
+                Slider(state = slider, onValueChange = { onLevelChange(it.roundToInt()) })
                 Text(stringResource(SHAKE_LEVELS[level - ShakeSetting.range.first]))
             }
         },
@@ -140,14 +142,13 @@ internal fun BeforeEndCard(
 ) = SettingsCard(modifier) {
     val vibration = state.settings.warningVibration
     ListItem(
-        headlineContent = { Text(stringResource(R.string.vibration_title)) },
         trailingContent = {
             TextButton(onClick = actions::testVibration, enabled = vibration != WarningVibration.OFF) {
                 Text(stringResource(R.string.action_test))
             }
         },
         colors = settingsItemColors(),
-    )
+    ) { Text(stringResource(R.string.vibration_title)) }
     // Keep the action out of the selector's width. Scroll rather than split labels at large font sizes.
     SingleChoiceSegmentedButtonRow(
         Modifier
@@ -197,11 +198,10 @@ internal fun BeforeEndCard(
         )
         SettingsDivider()
         ListItem(
-            headlineContent = { Text(stringResource(R.string.shake_test_title)) },
             supportingContent = { Text(stringResource(R.string.shake_test_item_description)) },
             colors = settingsItemColors(),
             modifier = Modifier.clickable { testing = true },
-        )
+        ) { Text(stringResource(R.string.shake_test_title)) }
         if (testing) {
             ShakeTestDialog(level = state.settings.shakeLevel, onLevelChange = actions::setShakeLevel, onDismiss = { testing = false })
         }
@@ -210,10 +210,9 @@ internal fun BeforeEndCard(
     if (state.warns && !state.warningOnTime) {
         SettingsDivider()
         ListItem(
-            headlineContent = { Text(stringResource(R.string.warning_late_title)) },
             supportingContent = { Text(stringResource(R.string.warning_late_description)) },
             colors = settingsItemColors(),
             modifier = Modifier.clickable(onClick = onAllowExactAlarms),
-        )
+        ) { Text(stringResource(R.string.warning_late_title)) }
     }
 }
