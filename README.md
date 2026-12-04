@@ -122,7 +122,7 @@ a clock correction. Service ownership and audio cleanup have their own suites in
 
 ## Building
 
-CI uses JDK 25, Android SDK Platform 37.0 and the checked-in Gradle wrapper. Set `ANDROID_HOME` to your SDK directory
+CI uses JDK 25, Android SDK Platform 37.1 and the checked-in Gradle wrapper. Set `ANDROID_HOME` to your SDK directory
 or set `sdk.dir` in a local `local.properties` file. Run these commands from the project root.
 
 ```sh

@@ -39,7 +39,9 @@ fun requiredSigningValue(name: String): String =
 
 android {
     namespace = "io.github.abhik9.zzztimer"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "io.github.abhik9.zzztimer"
