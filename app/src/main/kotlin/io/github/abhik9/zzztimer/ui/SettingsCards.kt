@@ -66,7 +66,6 @@ internal fun DurationsCard(state: MainUiState, onEdit: (DurationSetting) -> Unit
         if (index > 0) SettingsDivider()
         val minutes = state.settings.minutes(setting)
         ListItem(
-            headlineContent = { Text(stringResource(setting.title)) },
             supportingContent = { Text(stringResource(setting.description)) },
             trailingContent = {
                 val value = when (setting) {
@@ -78,14 +77,13 @@ internal fun DurationsCard(state: MainUiState, onEdit: (DurationSetting) -> Unit
             },
             colors = settingsItemColors(),
             modifier = Modifier.clickable { onEdit(setting) },
-        )
+        ) { Text(stringResource(setting.title)) }
     }
 }
 
 @Composable
 internal fun AppearanceCard(state: MainUiState, actions: MainActions, modifier: Modifier = Modifier) = SettingsCard(modifier) {
     ListItem(
-        headlineContent = { Text(stringResource(R.string.theme_title)) },
         supportingContent = {
             SingleChoiceSegmentedButtonRow(
                 Modifier
@@ -103,7 +101,7 @@ internal fun AppearanceCard(state: MainUiState, actions: MainActions, modifier: 
             }
         },
         colors = settingsItemColors(),
-    )
+    ) { Text(stringResource(R.string.theme_title)) }
     if (state.dynamicColorAvailable) {
         SettingsDivider()
         SwitchItem(
@@ -143,11 +141,10 @@ internal fun TimerEndCard(
     // A real timer: the sleep runs in the background, as at night, and reports what it could do.
     val idle = state.timer == null
     ListItem(
-        headlineContent = { Text(stringResource(R.string.test_title)) },
         supportingContent = { Text(stringResource(if (idle) R.string.test_description else R.string.test_unavailable)) },
         colors = settingsItemColors(),
         modifier = Modifier.clickable(enabled = idle, onClick = actions::testTimerEnd),
-    )
+    ) { Text(stringResource(R.string.test_title)) }
 }
 
 @Composable
@@ -178,17 +175,15 @@ internal fun DiagnosticsCard(
         val size = Formatter.formatShortFileSize(LocalContext.current, state.diagnosticsLogBytes)
         SettingsDivider()
         ListItem(
-            headlineContent = { Text(stringResource(R.string.diagnostics_export)) },
             supportingContent = { Text(stringResource(R.string.diagnostics_export_description, size)) },
             colors = settingsItemColors(),
             modifier = Modifier.clickable(onClick = onExport),
-        )
+        ) { Text(stringResource(R.string.diagnostics_export)) }
         SettingsDivider()
         ListItem(
-            headlineContent = { Text(stringResource(R.string.diagnostics_clear)) },
             colors = settingsItemColors(),
             modifier = Modifier.clickable(onClick = actions::clearDiagnostics),
-        )
+        ) { Text(stringResource(R.string.diagnostics_clear)) }
     }
 }
 

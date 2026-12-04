@@ -35,19 +35,17 @@ internal fun BedtimeCard(state: MainUiState, actions: MainActions, modifier: Mod
         val minute = state.settings.bedtimeMinute
         SettingsDivider()
         ListItem(
-            headlineContent = { Text(stringResource(R.string.bedtime_time_title)) },
             trailingContent = {
                 Text(formatTimeOfDay(minute), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             },
             colors = settingsItemColors(),
             modifier = Modifier.clickable { picking = true },
-        )
+        ) { Text(stringResource(R.string.bedtime_time_title)) }
         if (SDK_INT >= CINNAMON_BUN) {
             SettingsDivider()
             ListItem(
-                headlineContent = { Text(stringResource(R.string.bedtime_android_17), style = MaterialTheme.typography.bodyMedium) },
                 colors = settingsItemColors(),
-            )
+            ) { Text(stringResource(R.string.bedtime_android_17), style = MaterialTheme.typography.bodyMedium) }
         }
         if (picking) {
             BedtimeDialog(
