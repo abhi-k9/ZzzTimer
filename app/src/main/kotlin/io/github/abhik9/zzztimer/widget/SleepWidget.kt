@@ -1,5 +1,6 @@
 package io.github.abhik9.zzztimer.widget
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
 import android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH
@@ -26,8 +27,8 @@ import io.github.abhik9.zzztimer.sleepTimer
 class SleepWidget : AppWidgetProvider() {
 
     companion object {
-        /** Renders every widget with [state], or with the state of the timer when `null`. */
-        fun update(context: Context, state: ControlState? = null) = guarded(context) {
+        /** Renders every installed widget with the state supplied by the timer operation. */
+        fun update(context: Context, state: ControlState) = guarded(context) {
             val manager = AppWidgetManager.getInstance(context) ?: return@guarded
             render(context, manager, manager.getAppWidgetIds(ComponentName(context, SleepWidget::class.java)), state)
         }
@@ -36,29 +37,33 @@ class SleepWidget : AppWidgetProvider() {
             if (ids.isEmpty()) return
             val current = state ?: ControlState.of(context.sleepTimer().current())
             context.diagnostics.record { "widget: $current on ${ids.size} widget(s)" }
-            for (id in ids) manager.updateAppWidget(id, views(context, manager, id, current))
+            val label = context.controlLabel(current)
+            val tap = WidgetTapReceiver.pendingIntent(context)
+            fun views(layout: WidgetLayout) = views(context, layout, current, label, tap)
+
+            if (SDK_INT >= S) {
+                // All instances share these responsive layouts. The launcher chooses a size for each widget.
+                manager.updateAppWidget(ids, RemoteViews(WidgetLayout.entries.associate { it.size to views(it) }))
+            } else {
+                for (id in ids) {
+                    val options = manager.getAppWidgetOptions(id)
+                    val layout = WidgetLayout.forSize(
+                        options.getInt(OPTION_APPWIDGET_MIN_WIDTH),
+                        options.getInt(OPTION_APPWIDGET_MAX_HEIGHT),
+                    )
+                    manager.updateAppWidget(id, views(layout))
+                }
+            }
         }
 
-        private fun views(context: Context, manager: AppWidgetManager, id: Int, state: ControlState): RemoteViews =
-            if (SDK_INT >= S) {
-                // Responsive layouts: the launcher picks the one fitting the widget, also while it is resized.
-                RemoteViews(WidgetLayout.entries.associate { it.size to views(context, it, state) })
-            } else {
-                // Portrait size: the narrowest width and the tallest height.
-                val options = manager.getAppWidgetOptions(id)
-                val layout = WidgetLayout.forSize(options.getInt(OPTION_APPWIDGET_MIN_WIDTH), options.getInt(OPTION_APPWIDGET_MAX_HEIGHT))
-                views(context, layout, state)
-            }
-
-        private fun views(context: Context, layout: WidgetLayout, state: ControlState) =
+        private fun views(context: Context, layout: WidgetLayout, state: ControlState, label: String, tap: PendingIntent) =
             RemoteViews(context.packageName, layout.resource).apply {
-                val label = context.controlLabel(state)
                 // The icon colors follow its enabled state (widget_icon_background, widget_icon_tint): resolved by the
                 // launcher, they follow its dark mode and the dynamic colors.
                 setBoolean(R.id.widget_icon, "setEnabled", state is ControlState.Running)
                 if (layout != WidgetLayout.ICON) setTextViewText(R.id.widget_label, label)
                 setContentDescription(android.R.id.background, context.getString(R.string.widget_content_description, label))
-                setOnClickPendingIntent(android.R.id.background, WidgetTapReceiver.pendingIntent(context))
+                setOnClickPendingIntent(android.R.id.background, tap)
             }
     }
 

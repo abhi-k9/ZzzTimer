@@ -72,12 +72,11 @@ internal class TimerNotification(
         if (trigger.needsHeldService) SleepService.hold(context, ID, notification)
     }
 
-    // Cancelling the notification from the app does not send its `deleteIntent`. The one of the held service is only
-    // removed when the service is released, which also ends its watch of the timer end (shake to keep listening).
+    // Cancelling from the app never sends the deleteIntent. At expiry the service takes over its foreground
+    // notification and keeps watching for shakes through the fade. Explicit cancellation releases it in disarm().
     override fun hide() {
         manager.cancel(ID)
         manager.cancel(LEGACY_TAG, ID)
-        SleepService.release(context)
     }
 
     private fun build(timer: Timer, timeout: Duration): Notification {

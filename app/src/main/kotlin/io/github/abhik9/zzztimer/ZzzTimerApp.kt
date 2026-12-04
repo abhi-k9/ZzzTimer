@@ -7,10 +7,19 @@ import io.github.abhik9.zzztimer.bedtime.BedtimeReceiver
 import io.github.abhik9.zzztimer.control.requestControlsUpdate
 import io.github.abhik9.zzztimer.core.DeviceClock
 import io.github.abhik9.zzztimer.core.SleepTimer
+import io.github.abhik9.zzztimer.core.Timer
 import io.github.abhik9.zzztimer.diagnostics.diagnostics
 import io.github.abhik9.zzztimer.settings.SettingsStore
 import io.github.abhik9.zzztimer.timer.AndroidSleepTrigger
 import io.github.abhik9.zzztimer.timer.TimerNotification
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+
+// Receivers, the service and the activity share a process. Carry the result of each operation to visible
+// observers. A new observer reads the posted notification, which also survives process recreation.
+private val timerUpdates = MutableSharedFlow<Timer?>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+internal val timerChanges = timerUpdates.asSharedFlow()
 
 /** Extra holding a [io.github.abhik9.zzztimer.core.Timer.deadline], in intents and in the timer notification. */
 internal const val EXTRA_DEADLINE = "io.github.abhik9.zzztimer.extra.DEADLINE"
@@ -33,7 +42,10 @@ fun Context.sleepTimer(): SleepTimer {
         trigger = trigger,
         clock = SystemDeviceClock,
         settings = settings::timerSettings,
-        onChange = context::requestControlsUpdate,
+        onChange = { timer ->
+            timerUpdates.tryEmit(timer)
+            context.requestControlsUpdate(timer)
+        },
         log = context.diagnostics,
     )
 }

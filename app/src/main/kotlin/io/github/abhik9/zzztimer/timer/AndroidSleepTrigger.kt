@@ -46,7 +46,10 @@ private class NotificationTimeoutTrigger(private val context: Context) : Android
         return true
     }
 
-    override fun disarm() = WarningAlarm.cancel(context)
+    override fun disarm() {
+        WarningAlarm.cancel(context)
+        SleepService.release(context)
+    }
     override fun deleteIntent(timer: Timer) = SleepService.pendingIntent(context, timer.deadline, foreground = false)
 }
 
@@ -88,6 +91,7 @@ private class ExactAlarmTrigger(private val context: Context) : AndroidSleepTrig
         context.diagnostics.record { "alarm: disarmed (armed=${operation != null})" }
         operation?.let(alarms::cancel)
         WarningAlarm.cancel(context)
+        SleepService.release(context)
     }
 
     override fun deleteIntent(timer: Timer) = TimerActionReceiver.dismissIntent(context, timer.deadline)

@@ -23,10 +23,11 @@ class WidgetTapReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         context.diagnostics.record { "widget: tap" }
-        when (val outcome = context.sleepTimer().toggleControl()) {
-            is ControlOutcome.Show -> SleepWidget.update(context, outcome.state)
+        // A successful toggle already refreshes every widget through SleepTimer.onChange.
+        val outcome = context.sleepTimer().toggleControl()
+        if (outcome is ControlOutcome.Resolve) {
             // The launcher sent the tap, which lets the app start an activity right after.
-            is ControlOutcome.Resolve -> context.resolveFromControl(outcome.requirement) {
+            context.resolveFromControl(outcome.requirement) {
                 context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }

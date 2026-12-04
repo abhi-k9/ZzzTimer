@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.core.net.toUri
 import io.github.abhik9.zzztimer.EXTRA_DEADLINE
 import io.github.abhik9.zzztimer.diagnostics.diagnostics
 import io.github.abhik9.zzztimer.settings.SettingsStore
@@ -34,17 +35,16 @@ class TimerActionReceiver : BroadcastReceiver() {
             PendingIntent.getBroadcast(context, 0, intent(context, action), PendingIntent.FLAG_IMMUTABLE)
 
         /**
-         * There is only ever one such [PendingIntent]: [PendingIntent.FLAG_UPDATE_CURRENT] updates the deadline of the
-         * instance already referenced by the posted notification.
+         * Give each notification its own removal intent. Extras alone do not distinguish pending intents.
          */
         fun dismissIntent(context: Context, deadline: Long): PendingIntent = PendingIntent.getBroadcast(
             context,
             0,
-            intent(context, ACTION_DISMISSED).putExtra(EXTRA_DEADLINE, deadline),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            intent(context, ACTION_DISMISSED).setData("zzztimer:deadline/$deadline".toUri()).putExtra(EXTRA_DEADLINE, deadline),
+            PendingIntent.FLAG_IMMUTABLE,
         )
 
-        /** Sent by the [WarningAlarm]. There is only ever one, like the [dismissIntent]. */
+        /** Sent by the [WarningAlarm]. Its stable identity lets the next warning replace it. */
         fun warningIntent(context: Context, deadline: Long): PendingIntent = PendingIntent.getBroadcast(
             context,
             0,

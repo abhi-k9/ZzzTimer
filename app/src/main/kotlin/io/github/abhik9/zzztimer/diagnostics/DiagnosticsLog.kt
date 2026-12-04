@@ -5,6 +5,13 @@ import android.os.SystemClock
 import android.util.Log
 import io.github.abhik9.zzztimer.core.EventLog
 import io.github.abhik9.zzztimer.settings.SettingsStore
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -44,6 +51,14 @@ class DiagnosticsLog private constructor(private val dir: File, private val isEn
     /** Writes never block the caller (often the main thread), and stay in order. */
     private val writer = Executors.newSingleThreadExecutor { Thread(it, "diagnostics").apply { isDaemon = true } }
 
+    private val writerDispatcher = writer.asCoroutineDispatcher()
+    private val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Read existing files on subscription, then only when their contents change. Collect on an I/O dispatcher. */
+    val sizes = changes.onSubscription { emit(Unit) }.conflate().map {
+        synchronized(lock) { current.length() + previous.length() }
+    }
+
     override fun record(message: () -> String) {
         if (!isEnabled()) return
         val line = line(message)
@@ -62,21 +77,22 @@ class DiagnosticsLog private constructor(private val dir: File, private val isEn
         append(line(message))
     }
 
-    /** Size of the recorded log, in bytes. */
-    fun size(): Long = synchronized(lock) { current.length() + previous.length() }
-
     /** Writes [header] then the whole log, oldest entries first. */
     @Throws(IOException::class)
-    fun export(output: OutputStream, header: String) = synchronized(lock) {
-        output.write("$header\n--- Log ---\n".toByteArray())
-        for (file in listOf(previous, current)) if (file.isFile) file.inputStream().use { it.copyTo(output) }
-        output.flush()
+    suspend fun export(output: OutputStream, header: String) = withContext(writerDispatcher) {
+        synchronized(lock) {
+            output.write("$header\n--- Log ---\n".toByteArray())
+            for (file in listOf(previous, current)) if (file.isFile) file.inputStream().use { it.copyTo(output) }
+            output.flush()
+        }
     }
 
-    fun clear() {
+    /** Queue deletion behind earlier appends so a pending write cannot bring cleared entries back. */
+    suspend fun clear() = withContext(writerDispatcher) {
         synchronized(lock) {
             previous.delete()
             current.delete()
+            changes.tryEmit(Unit)
         }
     }
 
@@ -100,6 +116,7 @@ class DiagnosticsLog private constructor(private val dir: File, private val isEn
                     current.renameTo(previous)
                 }
                 current.appendText(line + "\n")
+                changes.tryEmit(Unit)
             } catch (e: IOException) {
                 Log.w(TAG, "Diagnostics not recorded", e)
             }

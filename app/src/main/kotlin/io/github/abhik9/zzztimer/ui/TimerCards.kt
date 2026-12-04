@@ -5,25 +5,29 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TimeInput
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -31,10 +35,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.abhik9.zzztimer.R
 import io.github.abhik9.zzztimer.core.DurationSetting
+import io.github.abhik9.zzztimer.core.MAX_TIMER_DURATION
 import io.github.abhik9.zzztimer.core.Timer
 import io.github.abhik9.zzztimer.core.ceilMinutes
 import io.github.abhik9.zzztimer.core.formatCountdown
@@ -53,11 +63,15 @@ private val PRESETS_MINUTES = listOf(15, 30, 45, 60, 90, 120)
  */
 @Composable
 private fun rememberRemaining(timer: Timer, elapsedNow: () -> Long): Duration {
-    val remaining by produceState((timer.deadline - elapsedNow()).milliseconds, timer.deadline) {
-        while (true) {
-            value = (timer.deadline - elapsedNow()).milliseconds
-            val untilNextSecond = value.inWholeMilliseconds % 1_000
-            delay(if (untilNextSecond > 0) untilNextSecond.milliseconds else 1.seconds)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val remaining by produceState((timer.deadline - elapsedNow()).milliseconds, timer.deadline, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = (timer.deadline - elapsedNow()).milliseconds
+                if (!value.isPositive()) break
+                val untilNextSecond = value.inWholeMilliseconds % 1_000
+                delay(if (untilNextSecond > 0) untilNextSecond.milliseconds else 1.seconds)
+            }
         }
     }
     return remaining
@@ -95,7 +109,8 @@ internal fun TimerCard(state: MainUiState, actions: MainActions, elapsedNow: () 
             return@Column
         }
         val remaining = rememberRemaining(timer, elapsedNow)
-        val remainingDescription = stringResource(R.string.timer_remaining_description, formatMinutes(ceilMinutes(remaining)))
+        val minutesLeft = if (remaining.isPositive()) ceilMinutes(remaining) else 0
+        val remainingDescription = stringResource(R.string.timer_remaining_description, formatMinutes(minutesLeft))
         val context = LocalContext.current
         val endsAt = remember(timer.endsAt) { DateFormat.getTimeFormat(context).format(Date(timer.endsAt)) }
         val increment = state.settings.minutes(DurationSetting.INCREMENT)
@@ -123,7 +138,7 @@ internal fun TimerCard(state: MainUiState, actions: MainActions, elapsedNow: () 
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StartTimerCard(state: MainUiState, actions: MainActions, elapsedNow: () -> Long, modifier: Modifier = Modifier) = Card(
     modifier = modifier,
@@ -136,27 +151,81 @@ internal fun StartTimerCard(state: MainUiState, actions: MainActions, elapsedNow
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.semantics { heading() },
         )
-        // Prefilled with the remaining time (rounded up to the minute) when running, otherwise the default duration.
-        val initial = remember {
-            state.timer?.let { ceilMinutes((it.deadline - elapsedNow()).milliseconds) } ?: state.settings.minutes(DurationSetting.INITIAL)
-        }
-        val picker = rememberTimePickerState(initialHour = (initial / 60).coerceAtMost(23), initialMinute = initial % 60, is24Hour = true)
-        val minutes = picker.hour * 60 + picker.minute
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PRESETS_MINUTES.forEach { preset ->
-                FilterChip(
-                    selected = minutes == preset,
-                    onClick = {
-                        picker.hour = preset / 60
-                        picker.minute = preset % 60
-                    },
-                    label = { Text(formatMinutes(preset)) },
+        // Scope the saved draft to this timer (or idle default). Countdown ticks and rotation preserve edits.
+        val timer = state.timer
+        val defaultMinutes = state.settings.minutes(DurationSetting.INITIAL)
+        key(timer?.deadline ?: -defaultMinutes.toLong()) {
+            val initial = remember { timer?.let { ceilMinutes((it.deadline - elapsedNow()).milliseconds) } ?: defaultMinutes }
+            var hours by rememberSaveable { mutableStateOf((initial / 60).toString()) }
+            var minutes by rememberSaveable { mutableStateOf((initial % 60).toString()) }
+            val minutePart = minutes.toIntOrNull() ?: 0
+            val total = (hours.toIntOrNull() ?: 0) * 60 + minutePart
+            val maxMinutes = MAX_TIMER_DURATION.inWholeMinutes.toInt()
+            val tooLong = total > maxMinutes
+            val valid = minutePart < 60 && total in 1..maxMinutes
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PRESETS_MINUTES.forEach { preset ->
+                    FilterChip(
+                        selected = valid && total == preset,
+                        onClick = {
+                            hours = (preset / 60).toString()
+                            minutes = (preset % 60).toString()
+                        },
+                        label = { Text(formatMinutes(preset)) },
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                DurationField(
+                    value = hours,
+                    label = stringResource(R.string.duration_hours),
+                    onValueChange = { hours = it },
+                    isError = tooLong,
+                    imeAction = ImeAction.Next,
+                    modifier = Modifier.weight(1f),
+                )
+                DurationField(
+                    value = minutes,
+                    label = stringResource(R.string.duration_minutes),
+                    onValueChange = { minutes = it },
+                    isError = minutePart >= 60 || tooLong,
+                    imeAction = ImeAction.Done,
+                    modifier = Modifier.weight(1f),
                 )
             }
-        }
-        TimeInput(state = picker, modifier = Modifier.align(Alignment.CenterHorizontally))
-        Button(onClick = { actions.start(minutes) }, enabled = minutes > 0, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(if (running) R.string.action_set else R.string.action_start, formatMinutes(minutes)))
+            if (minutePart >= 60 || tooLong) {
+                Text(
+                    text = if (minutePart >= 60) {
+                        stringResource(R.string.duration_minute_range)
+                    } else {
+                        stringResource(R.string.duration_maximum, formatMinutes(maxMinutes))
+                    },
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Button(onClick = { actions.start(total) }, enabled = valid, modifier = Modifier.fillMaxWidth()) {
+                val action = if (running) R.string.action_set else R.string.action_start
+                Text(if (valid) stringResource(action, formatMinutes(total)) else stringResource(R.string.duration_choose))
+            }
         }
     }
 }
+
+@Composable
+private fun DurationField(
+    value: String,
+    label: String,
+    onValueChange: (String) -> Unit,
+    isError: Boolean,
+    imeAction: ImeAction,
+    modifier: Modifier = Modifier,
+) = OutlinedTextField(
+    value = value,
+    onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) onValueChange(it) },
+    label = { Text(label) },
+    singleLine = true,
+    isError = isError,
+    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = imeAction),
+    modifier = modifier,
+)

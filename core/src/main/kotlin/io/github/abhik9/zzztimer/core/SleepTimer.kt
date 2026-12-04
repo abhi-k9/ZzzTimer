@@ -22,6 +22,9 @@ enum class DeadlineOutcome {
 
     /** The display was dismissed by the user before the deadline: nothing to do. */
     DISMISSED,
+
+    /** A different timer is already running. Its notification and service still belong to it. */
+    SUPERSEDED,
 }
 
 /**
@@ -77,8 +80,12 @@ class SleepTimer(
             stop()
             return StartResult.Stopped
         }
+        return schedule(clock.elapsedMillis() + millis, millis)
+    }
+
+    private fun schedule(deadline: Long, millis: Long): StartResult {
         missingRequirement()?.let { return StartResult.Blocked(it) }
-        val timer = Timer(deadline = clock.elapsedMillis() + millis, endsAt = clock.wallMillis() + millis)
+        val timer = Timer(deadline = deadline, endsAt = clock.wallMillis() + millis)
         // No warning for a timer shorter than its lead: it would come right away.
         val warnAt = settings().warningLead?.inWholeMilliseconds?.takeIf { it < millis }?.let { timer.deadline - it }
         // Never display a timer that would not pause playback when it ends.
@@ -110,13 +117,21 @@ class SleepTimer(
      * @return `null` when there is no running timer, or it is already expiring.
      */
     fun adjust(delta: Duration, mayEnd: Boolean = true): StartResult? {
-        val remaining = remaining()
+        val running = current() ?: return null
+        val now = clock.elapsedMillis()
+        val remaining = (running.deadline - now).milliseconds
         log.record { "adjust($delta, mayEnd=$mayEnd): remaining=$remaining" }
-        if (remaining == null) return null
         // The deadline has been reached, but not signaled yet: restarting or stopping now would skip the sleep.
         if (!remaining.isPositive()) return null
         val next = (remaining + delta).coerceAtMost(MAX_TIMER_DURATION)
-        return start(if (next.isPositive() || mayEnd) next else remaining)
+        val millis = (if (next.isPositive() || mayEnd) next else remaining).inWholeMilliseconds
+        if (millis <= 0) {
+            stop()
+            return StartResult.Stopped
+        }
+        // Use the same elapsed-time sample for subtraction and addition. A settings refresh keeps the exact
+        // deadline carried by pending callbacks, the shake watch and the timer-end test.
+        return schedule(now + millis, millis)
     }
 
     fun extend(): StartResult? = adjust(settings().increment)
@@ -140,6 +155,7 @@ class SleepTimer(
         val early = deadline > 0 && now < deadline - DEADLINE_TOLERANCE.inWholeMilliseconds
         val current = current()
         log.record { "deadline($deadline) at $now: early=$early, current=$current" }
+        if (deadline > 0 && current != null && current.deadline != deadline) return DeadlineOutcome.SUPERSEDED
         if (!early) {
             // The display normally removes itself at the deadline, but the trigger may fire first: never leave a timer
             // displayed once it has ended.
@@ -168,7 +184,7 @@ class SleepTimer(
     fun onWarning(deadline: Long): Boolean {
         val current = current()
         log.record { "warning($deadline): current=$current" }
-        return current != null && current.deadline == deadline
+        return current?.deadline == deadline && clock.elapsedMillis() < deadline
     }
 
     fun execute(command: TimerCommand): StartResult? = when (command) {
