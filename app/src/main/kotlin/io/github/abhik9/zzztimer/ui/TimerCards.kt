@@ -39,6 +39,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.abhik9.zzztimer.R
 import io.github.abhik9.zzztimer.core.DurationSetting
 import io.github.abhik9.zzztimer.core.MAX_TIMER_DURATION
@@ -60,11 +63,15 @@ private val PRESETS_MINUTES = listOf(15, 30, 45, 60, 90, 120)
  */
 @Composable
 private fun rememberRemaining(timer: Timer, elapsedNow: () -> Long): Duration {
-    val remaining by produceState((timer.deadline - elapsedNow()).milliseconds, timer.deadline) {
-        while (true) {
-            value = (timer.deadline - elapsedNow()).milliseconds
-            val untilNextSecond = value.inWholeMilliseconds % 1_000
-            delay(if (untilNextSecond > 0) untilNextSecond.milliseconds else 1.seconds)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val remaining by produceState((timer.deadline - elapsedNow()).milliseconds, timer.deadline, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = (timer.deadline - elapsedNow()).milliseconds
+                if (!value.isPositive()) break
+                val untilNextSecond = value.inWholeMilliseconds % 1_000
+                delay(if (untilNextSecond > 0) untilNextSecond.milliseconds else 1.seconds)
+            }
         }
     }
     return remaining
@@ -102,7 +109,8 @@ internal fun TimerCard(state: MainUiState, actions: MainActions, elapsedNow: () 
             return@Column
         }
         val remaining = rememberRemaining(timer, elapsedNow)
-        val remainingDescription = stringResource(R.string.timer_remaining_description, formatMinutes(ceilMinutes(remaining)))
+        val minutesLeft = if (remaining.isPositive()) ceilMinutes(remaining) else 0
+        val remainingDescription = stringResource(R.string.timer_remaining_description, formatMinutes(minutesLeft))
         val context = LocalContext.current
         val endsAt = remember(timer.endsAt) { DateFormat.getTimeFormat(context).format(Date(timer.endsAt)) }
         val increment = state.settings.minutes(DurationSetting.INCREMENT)

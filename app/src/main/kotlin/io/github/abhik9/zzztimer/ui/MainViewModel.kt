@@ -27,24 +27,25 @@ import io.github.abhik9.zzztimer.system.exactAlarmsAllowed
 import io.github.abhik9.zzztimer.system.isBackgroundRestricted
 import io.github.abhik9.zzztimer.system.toast
 import io.github.abhik9.zzztimer.system.vibrate
+import io.github.abhik9.zzztimer.timerChanges
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 @Immutable
 data class MainUiState(
@@ -70,41 +71,35 @@ data class MainUiState(
 
 class MainViewModel(application: Application) : AndroidViewModel(application), MainActions {
 
-    private companion object {
-        /** The timer can change behind our back (notification actions, timeout, tile, automation). */
-        val POLL_INTERVAL = 1.seconds
-    }
-
     private val settings = SettingsStore.from(application)
     private val timer = application.sleepTimer()
     private val diagnostics = application.diagnostics
 
     private val refreshes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    private val ticks = merge(
-        flow {
-            while (true) {
-                emit(Unit)
-                delay(POLL_INTERVAL)
-            }
-        },
-        refreshes,
+    private val permissions = refreshes.onSubscription { emit(Unit) }.map { readPermissions() }
+    private val visibleTimer = merge(
+        timerChanges.onSubscription { emit(timer.current()) },
+        refreshes.map { timer.current() },
     )
 
-    val state: StateFlow<MainUiState> = combine(settings.changes, ticks) { current, _ -> uiState(current) }
-        // Reading the timer and the permissions are binder calls: keep them off the main thread.
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds.inWholeMilliseconds), uiState(settings.snapshot()))
+    val state: StateFlow<MainUiState?> = combine(permissions, settings.changes, visibleTimer, diagnostics.sizes) {
+            system,
+            preferences,
+            current,
+            bytes,
+        ->
+        system.copy(settings = preferences, timer = current, diagnosticsLogBytes = bytes)
+    }
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
     private val blockedRequirements = Channel<Requirement>(Channel.CONFLATED)
 
     /** What the user must resolve before a requested operation can run. */
     val blocked: Flow<Requirement> = blockedRequirements.receiveAsFlow()
 
-    private fun uiState(userSettings: UserSettings) = MainUiState(
-        timer = timer.current(),
-        settings = userSettings,
+    private fun readPermissions() = MainUiState(
         missingRequirement = timer.missingRequirement(),
-        diagnosticsLogBytes = diagnostics.size(),
         mediaAccess = MediaAccessService.isGranted(getApplication<Application>()),
         backgroundRestricted = getApplication<Application>().isBackgroundRestricted(),
         warningOnTime = getApplication<Application>().exactAlarmsAllowed(),
@@ -117,8 +112,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application), M
 
     private inline fun perform(operation: () -> StartResult?) {
         val result = operation()
-        if (result is StartResult.Blocked) blockedRequirements.trySend(result.requirement)
-        refresh()
+        if (result is StartResult.Blocked) {
+            blockedRequirements.trySend(result.requirement)
+            refresh()
+        }
     }
 
     override fun start(minutes: Int) = perform { timer.start(minutes.minutes) }
@@ -204,22 +201,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application), M
     }
 
     override fun clearDiagnostics() {
-        viewModelScope.launch(Dispatchers.IO) {
-            diagnostics.clear()
-            refresh()
-        }
+        viewModelScope.launch { diagnostics.clear() }
     }
 
     /** Writes the device details and the diagnostics log to [destination], a document picked by the user. */
     fun exportDiagnostics(destination: Uri) {
         viewModelScope.launch {
             val app = getApplication<Application>()
-            // No suspension point inside: catching everything can't swallow a cancellation.
             val exported = withContext(Dispatchers.IO) {
-                runCatching {
+                try {
                     val output = checkNotNull(app.contentResolver.openOutputStream(destination, "wt")) { "No output stream" }
                     output.use { diagnostics.export(it, DiagnosticsReport.header(app)) }
-                }.onFailure { diagnostics.warn("diagnostics: export failed", it) }.isSuccess
+                    true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    diagnostics.warn("diagnostics: export failed", e)
+                    false
+                }
             }
             app.toast(if (exported) R.string.diagnostics_exported else R.string.diagnostics_export_failed)
         }

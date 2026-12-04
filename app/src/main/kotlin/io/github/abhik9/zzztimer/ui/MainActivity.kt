@@ -67,7 +67,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         applySystemBars(SettingsStore.from(this).themeMode)
         setContent {
-            val state by viewModel.state.collectAsStateWithLifecycle()
+            val snapshot by viewModel.state.collectAsStateWithLifecycle()
+            val state = snapshot ?: return@setContent
             val themeMode = state.settings.themeMode
             // Before Android 12 the activity is not recreated on theme changes: Compose follows alone, not the system bars.
             LaunchedEffect(themeMode) { applySystemBars(themeMode) }
