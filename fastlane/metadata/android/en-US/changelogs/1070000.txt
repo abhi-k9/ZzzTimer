@@ -1,0 +1,4 @@
+• Enter hours and minutes directly, up to 24 hours. Presets are still available, and rotating the screen keeps your edits.
+• A late signal from a replaced timer can no longer pause playback while the new timer is running.
+• Changing timer settings keeps the original deadline.
+• The screen and home screen widgets update when the timer changes, with less work while idle.
