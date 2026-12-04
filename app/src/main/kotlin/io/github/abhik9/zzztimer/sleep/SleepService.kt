@@ -79,13 +79,16 @@ class SleepService : Service() {
             }
 
         /**
-         * There is only ever one such [PendingIntent] per [foreground] value: [FLAG_UPDATE_CURRENT] updates the
-         * deadline of the instance already referenced by the notification or the alarm.
+         * The exact alarm uses a stable [PendingIntent] with updated extras. Each notification timeout keeps
+         * the identity of the timer it was posted for.
          * @param deadline `elapsedRealtime` based deadline of the timer.
          * @param foreground whether the service is started as a foreground service, and must call [startForeground].
          */
         fun pendingIntent(context: Context, deadline: Long, foreground: Boolean): PendingIntent {
             val intent = intent(context).putExtra(EXTRA_DEADLINE, deadline).putExtra(EXTRA_FOREGROUND, foreground)
+            // Each notification carries its own deadline even if Android delivers its removal after a replacement.
+            // Exact alarms share their identity so scheduling a new timer replaces the previous alarm.
+            if (!foreground) intent.action = "io.github.abhik9.zzztimer.sleep.DEADLINE.$deadline"
             return checkNotNull(pendingIntent(context, intent, foreground, FLAG_UPDATE_CURRENT))
         }
 
@@ -232,12 +235,26 @@ class SleepService : Service() {
         val foreground = intent?.getBooleanExtra(EXTRA_FOREGROUND, false) == true
         val deadline = intent?.getLongExtra(EXTRA_DEADLINE, 0L) ?: 0L
         diagnostics.record { "service: deadline #$startId, foreground=$foreground, held=${lifecycle.held}, deadline=$deadline" }
+        // Check ownership before replacing the foreground notification. Changing its ID can itself remove the
+        // running timer from NotificationManager, hiding the evidence that this delivery belongs to an older timer.
+        val outcome = sleepTimer().onDeadline(deadline)
+        if (outcome == DeadlineOutcome.SUPERSEDED) {
+            if (foreground) {
+                val held = heldNotification
+                if (held != null) {
+                    enterForeground(held.first, held.second, ForegroundMode.LONG)
+                } else {
+                    enterForeground(NOTIFICATION_ID, sleepingNotification(), ForegroundMode.SHORT)
+                }
+            }
+            stopWhenIdle()
+            return
+        }
         // Must be called right away when started with `startForegroundService()`. A held service keeps its foreground
         // type, which may fade out (see hold()). Its timer notification is replaced: the timer has ended.
         lifecycle.onDeadline(requested = foreground)?.let { enterForeground(NOTIFICATION_ID, sleepingNotification(), it) }
         heldNotification = null
-        // Timer operations run on the main thread, see SleepTimer.
-        if (sleepTimer().onDeadline(deadline) == DeadlineOutcome.SLEEP) sleep(deadline) else lifecycle.onNoSleep()
+        if (outcome == DeadlineOutcome.SLEEP) sleep(deadline) else lifecycle.onNoSleep()
         afterChange()
     }
 

@@ -245,11 +245,11 @@ class SleepTimerTest {
         }
 
         @Test
-        fun `a late signal never removes a newer timer`() {
+        fun `a late signal neither pauses playback nor removes a newer timer`() {
             val old = timer.start(1.minutes).started()
             clock.advance(2.minutes)
             val new = timer.start(30.minutes).started()
-            assertEquals(DeadlineOutcome.SLEEP, timer.onDeadline(old.deadline))
+            assertEquals(DeadlineOutcome.SUPERSEDED, timer.onDeadline(old.deadline))
             assertEquals(new, display.shown)
             assertEquals(new, trigger.armed)
             assertEquals(new, changedTo)
@@ -283,7 +283,7 @@ class SleepTimerTest {
             val old = timer.start(20.minutes).started()
             display.hide() // dismissed by the user…
             val new = timer.start(30.minutes).started() // …then a new timer is started before the dismissal is handled
-            assertEquals(DeadlineOutcome.DISMISSED, timer.onDeadline(old.deadline))
+            assertEquals(DeadlineOutcome.SUPERSEDED, timer.onDeadline(old.deadline))
             assertEquals(0, trigger.disarms)
             assertEquals(new, trigger.armed)
         }
@@ -314,6 +314,13 @@ class SleepTimerTest {
             clock.advance(4.minutes)
             val extended = timer.extend().started()
             assertEquals(extended.deadline - 1.minutes.inWholeMilliseconds, trigger.warnAt)
+        }
+
+        @Test
+        fun `a late warning is ignored even while the expired notification is still visible`() {
+            val started = timer.start(1.minutes).started()
+            clock.advance(1.minutes)
+            assertEquals(false, timer.onWarning(started.deadline))
         }
 
         @Test

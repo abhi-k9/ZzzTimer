@@ -22,6 +22,9 @@ enum class DeadlineOutcome {
 
     /** The display was dismissed by the user before the deadline: nothing to do. */
     DISMISSED,
+
+    /** A different timer is already running. Its notification and service still belong to it. */
+    SUPERSEDED,
 }
 
 /**
@@ -140,6 +143,7 @@ class SleepTimer(
         val early = deadline > 0 && now < deadline - DEADLINE_TOLERANCE.inWholeMilliseconds
         val current = current()
         log.record { "deadline($deadline) at $now: early=$early, current=$current" }
+        if (deadline > 0 && current != null && current.deadline != deadline) return DeadlineOutcome.SUPERSEDED
         if (!early) {
             // The display normally removes itself at the deadline, but the trigger may fire first: never leave a timer
             // displayed once it has ended.
@@ -168,7 +172,7 @@ class SleepTimer(
     fun onWarning(deadline: Long): Boolean {
         val current = current()
         log.record { "warning($deadline): current=$current" }
-        return current != null && current.deadline == deadline
+        return current?.deadline == deadline && clock.elapsedMillis() < deadline
     }
 
     fun execute(command: TimerCommand): StartResult? = when (command) {
