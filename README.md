@@ -14,8 +14,8 @@ by Simon Marquis, see [NOTICE](NOTICE).
 - **Quick Settings tile**: tap to start a timer of the default duration, tap again to stop it.
 - **Home screen widget**: the same as the tile, and shows until when the timer runs. 1×1 by default, resizable.
 - **Notification**: extend, reduce or stop the timer. Dismissing it (possible since Android 14) stops the timer.
-- **App** (launcher, notification tap, or long press on the tile): start a timer of any duration, and configure
-  everything below.
+- **App** (launcher, notification tap, or long press on the tile): pick a preset or enter hours and minutes
+  for a timer of up to 24 hours. **Set to** replaces the running timer. The editor keeps your draft across rotation.
 
 **Before the timer ends**:
 - **Vibrate**: a small vibration warns that the fade starts soon (light by default, up to strong, or off), 1 to 10
@@ -95,23 +95,44 @@ default, capped at about 512 KB, and never leaves the device unless exported (se
   accounted for. Players that can't seek (e.g. live streams) are only paused. The Notification access listener is only
   there to be enabled: it unbinds itself right away, and never receives notifications.
 
-The `:core` module holds the logic in pure Kotlin, unit tested on the JVM:
+### Follow a timer through the code
 
-- `SleepTimer`: every timer operation, and the warning before the end.
-- `SleepRoutine`: the fade out, pause and rewind, and the `SleepReport` of what it did (see `TimerEndTest`).
-- `ServiceLifecycle`: when the sleep service runs, and in which foreground; `ShakeDetector`: what a shake is.
-- `Bedtime`, the one-tap controls (`toggleControl`, `WidgetLayout`), the automation API, and the settings bounds.
+1. Start in [ZzzTimerApp.kt](app/src/main/kotlin/io/github/abhik9/zzztimer/ZzzTimerApp.kt).
+   The `Context.sleepTimer()` factory gives every entry point the same Android adapters. Receivers and the activity
+   call timer operations on the main thread so starts, stops and adjustments run in order.
+2. [SleepTimer.kt](core/src/main/kotlin/io/github/abhik9/zzztimer/core/SleepTimer.kt) checks permissions, arms the
+   trigger, posts the notification and sends the resulting timer to the screen, tile and widgets. A settings refresh
+   preserves the monotonic deadline. When a callback arrives, the deadline identifies which timer it belongs to.
+3. [AndroidSleepTrigger.kt](app/src/main/kotlin/io/github/abhik9/zzztimer/timer/AndroidSleepTrigger.kt) selects
+   the notification timeout or exact alarm for the device. The service checks for a replacement timer **before**
+   changing its foreground notification. Changing that notification can remove the running timer from Android's
+   active notification list.
+4. [SleepService.kt](app/src/main/kotlin/io/github/abhik9/zzztimer/sleep/SleepService.kt) owns the foreground
+   notification and shake sensor. `ServiceLifecycle` tracks the timer hold, shake watch and active fades.
+   `SleepRoutine` runs the fade, pause and optional rewind on a worker dispatcher. Its cleanup restores the volume
+   when a fade is interrupted.
+5. [MainViewModel.kt](app/src/main/kotlin/io/github/abhik9/zzztimer/ui/MainViewModel.kt) reads the posted timer on
+   subscription and on return to the activity. While the screen is open it receives changes from timer operations,
+   preferences and the diagnostics writer. Only the visible countdown needs a one-second tick.
 
-It defines small interfaces (`TimerDisplay`, `SleepTrigger`, `MediaAudio`, `PlayingMedia`, `DeviceClock`, `EventLog`)
-that `:app` implements with the platform APIs, next to the Jetpack Compose UI.
+Start with the JVM tests when changing timer rules.
+[SleepTimerTest.kt](core/src/test/kotlin/io/github/abhik9/zzztimer/core/SleepTimerTest.kt) uses a fake display, trigger
+and two clocks. Advance the elapsed clock to exercise a deadline and change the wall clock independently to exercise
+a clock correction. Service ownership and audio cleanup have their own suites in the same directory.
 
 ## Building
 
-Requires JDK 17+ and the Android SDK (API 37). `./gradlew assembleDebug test lint` builds, tests and lints (lint and
-Kotlin warnings are errors); CI also runs [ktlint](https://pinterest.github.io/ktlint/) and
-[zizmor](https://docs.zizmor.sh/).
+CI uses JDK 25, Android SDK Platform 37.0 and the checked-in Gradle wrapper. Set `ANDROID_HOME` to your SDK directory
+or set `sdk.dir` in a local `local.properties` file. Run these commands from the project root.
 
-Signing and publishing a release: see [RELEASING.md](RELEASING.md).
+```sh
+./gradlew :core:test                         # Timer rules and service lifecycle on the JVM
+./gradlew assembleDebug assembleRelease test lint
+```
+
+The debug APK is at `app/build/outputs/apk/debug/app-debug.apk` and installs alongside the release. Kotlin and lint
+warnings fail the build. CI also runs ktlint, and the workflow checks run zizmor. The signing configuration and
+publication steps are in [RELEASING.md](RELEASING.md).
 
 ## Verifying a download
 
