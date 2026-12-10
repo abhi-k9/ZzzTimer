@@ -32,6 +32,7 @@ sealed interface TestFinding {
     data class Rewound(val position: Duration) : TestFinding
 }
 
+/** Report the fade, pause and optional seek in playback order. An idle device yields a single finding. */
 fun SleepReport.findings(): List<TestFinding> {
     if (!wasPlaying) return listOf(TestFinding.NothingPlaying)
     return buildList {

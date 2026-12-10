@@ -46,6 +46,7 @@ class BedtimeReceiver : BroadcastReceiver() {
         private fun schedule(context: Context, at: ZonedDateTime) {
             val alarms = context.getSystemService(AlarmManager::class.java)
             val operation = checkNotNull(pendingIntent(context, FLAG_UPDATE_CURRENT))
+            // Bedtime follows the user's local clock. RTC_WAKEUP takes an epoch timestamp for that local occurrence.
             val millis = at.toInstant().toEpochMilli()
             try {
                 if (context.exactAlarmsAllowed()) {

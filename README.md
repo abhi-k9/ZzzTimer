@@ -9,6 +9,8 @@ Download it from the [latest release](https://github.com/abhi-k9/ZzzTimer/releas
 [verifying a download](#verifying-a-download)). It is a rewrite of [Sleep Timer](https://github.com/SimonMarquis/SleepTimer)
 by Simon Marquis, see [NOTICE](NOTICE).
 
+New to the codebase? [Build and run the debug app](#building), then [follow a timer through the code](#follow-a-timer-through-the-code).
+
 ## Usage
 
 - **Quick Settings tile**: tap to start a timer of the default duration, tap again to stop it.
@@ -45,7 +47,8 @@ warns that the timer may not pause playback. On Samsung phones, also keep ZzzTim
 ## Automation
 
 Tools like [Tasker](https://tasker.joaoapps.com/) or `adb` can control the timer with explicit broadcasts to
-`io.github.abhik9.zzztimer/.automation.AutomationReceiver` (`io.github.abhik9.zzztimer.debug/…` for debug builds).
+`io.github.abhik9.zzztimer/.automation.AutomationReceiver`. For debug builds, use
+`io.github.abhik9.zzztimer.debug/io.github.abhik9.zzztimer.automation.AutomationReceiver`. The action strings are the same in both builds.
 This can be turned off in the app settings.
 
 | Action (`io.github.abhik9.zzztimer.action.…`) | Effect                                                              |
@@ -109,8 +112,8 @@ default, capped at about 512 KB, and never leaves the device unless exported (se
    active notification list.
 4. [SleepService.kt](app/src/main/kotlin/io/github/abhik9/zzztimer/sleep/SleepService.kt) owns the foreground
    notification and shake sensor. `ServiceLifecycle` tracks the timer hold, shake watch and active fades.
-   `SleepRoutine` runs the fade, pause and optional rewind on a worker dispatcher. Its cleanup restores the volume
-   when a fade is interrupted.
+   `SleepRoutine` runs the fade, pause and optional rewind on a worker dispatcher. If a shake interrupts the fade,
+   it restores the volume and keeps playing. If a player ignores a pause request, the volume stays low.
 5. [MainViewModel.kt](app/src/main/kotlin/io/github/abhik9/zzztimer/ui/MainViewModel.kt) reads the posted timer on
    subscription and on return to the activity. While the screen is open it receives changes from timer operations,
    preferences and the diagnostics writer. Only the visible countdown needs a one-second tick.
@@ -122,17 +125,57 @@ a clock correction. Service ownership and audio cleanup have their own suites in
 
 ## Building
 
-CI uses JDK 25, Android SDK Platform 37.1 and the checked-in Gradle wrapper. Set `ANDROID_HOME` to your SDK directory
-or set `sdk.dir` in a local `local.properties` file. Run these commands from the project root.
+1. Clone the project and enter its root directory.
+
+   ```sh
+   git clone https://github.com/abhi-k9/ZzzTimer.git
+   cd ZzzTimer
+   ```
+
+2. Use JDK 25 to match CI. Set `JAVA_HOME` for terminal builds. If using Android Studio, open the repository root and
+   select the same JDK under **Settings → Build Tools → Gradle → Gradle JDK**.
+3. In the Android SDK Manager, install **Android SDK Platform 37.1** and **Android SDK Platform-Tools**. Set
+   `ANDROID_HOME` to the SDK directory or put `sdk.dir=/absolute/path/to/sdk` in a local `local.properties` file.
+4. Run the JVM tests and build the debug APK with the checked-in wrapper. On Windows, use `gradlew.bat` for these commands.
+
+   ```sh
+   ./gradlew :core:test :app:assembleDebug
+   ```
+
+The APK is at `app/build/outputs/apk/debug/app-debug.apk`. To try it, start an Android 8.0 (API 26) or newer emulator,
+or connect a device with USB debugging enabled. The debug app installs alongside the release. With the SDK's
+`platform-tools` directory on your `PATH`, these commands install and open the debug copy.
 
 ```sh
-./gradlew :core:test                         # Timer rules and service lifecycle on the JVM
+./gradlew :app:installDebug
+adb shell am start -n io.github.abhik9.zzztimer.debug/io.github.abhik9.zzztimer.ui.MainActivity
+```
+
+For a first end-to-end check, allow notifications and, on Android 17 or newer, **Alarms & reminders** when prompted.
+Start local media playback, then tap **Test the timer end** in ZzzTimer while the timer is idle. After the ten-second
+timer and the configured fade, check the result notification for the fade, pause and optional rewind.
+
+### Where to make a change
+
+| If you are changing… | Start here |
+| --- | --- |
+| Timer rules, bedtime windows or fade behavior | [`:core` Kotlin sources](core/src/main/kotlin/io/github/abhik9/zzztimer/core) and the [corresponding JVM tests](core/src/test/kotlin/io/github/abhik9/zzztimer/core) |
+| Alarm delivery, notification actions or playback on Android | [Timer adapters](app/src/main/kotlin/io/github/abhik9/zzztimer/timer) and the [sleep service and audio adapters](app/src/main/kotlin/io/github/abhik9/zzztimer/sleep) |
+| Screen controls or preferences | [Compose screens and view model](app/src/main/kotlin/io/github/abhik9/zzztimer/ui), [settings storage](app/src/main/kotlin/io/github/abhik9/zzztimer/settings/SettingsStore.kt) and [UI strings](app/src/main/res/values/strings.xml) |
+| Widget, tile or broadcast entry points | The [manifest](app/src/main/AndroidManifest.xml) lists each Android component. The [shared control logic](core/src/main/kotlin/io/github/abhik9/zzztimer/core/Control.kt) handles tile and widget taps. |
+
+### Checking a change
+
+Run a focused test suite during development, then the same Gradle tasks as CI before submitting a change.
+
+```sh
+./gradlew :core:test --tests '*SleepTimerTest*'
 ./gradlew assembleDebug assembleRelease test lint
 ```
 
-The debug APK is at `app/build/outputs/apk/debug/app-debug.apk` and installs alongside the release. Kotlin and lint
-warnings fail the build. CI also runs ktlint, and the workflow checks run zizmor. The signing configuration and
-publication steps are in [RELEASING.md](RELEASING.md).
+Open `core/build/reports/tests/test/index.html` for individual test results. Kotlin and Android lint warnings fail
+the build. CI also runs ktlint, and the workflow checks run zizmor. See the [CI workflow](.github/workflows/ci.yml)
+for tool versions and commands, and the [release guide](RELEASING.md) for signing and publication.
 
 ## Verifying a download
 

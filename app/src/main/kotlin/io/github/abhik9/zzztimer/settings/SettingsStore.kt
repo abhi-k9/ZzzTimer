@@ -40,7 +40,8 @@ data class UserSettings(
 
 /**
  * User settings, stored in [SharedPreferences]: they are read synchronously by broadcast receivers and the tile.
- * Every read is validated, so that a corrupted or tampered file can only fall back to the defaults.
+ * Keep preference keys stable across updates. Numeric settings are clamped to their supported ranges.
+ * A missing value, an unexpected type or an unknown enum name uses the setting's default.
  */
 class SettingsStore private constructor(private val prefs: SharedPreferences) {
 
@@ -74,6 +75,7 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
 
     fun setMinutes(setting: DurationSetting, minutes: Int) = prefs.edit { putInt(setting.key, setting.sanitize(minutes)) }
 
+    /** Read by the timer on demand. Either a vibration or a shake watch needs the same warning alarm. */
     fun timerSettings(): TimerSettings =
         TimerSettings.ofMinutes(::minutes).copy(warningLead = if (warns) warningMinutes.minutes else null)
 

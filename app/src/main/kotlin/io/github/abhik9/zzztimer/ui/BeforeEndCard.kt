@@ -61,6 +61,8 @@ private fun ShakeTestDialog(level: Int, onLevelChange: (Int) -> Unit, onDismiss:
     var force by remember { mutableDoubleStateOf(1.0) }
     var detected by remember { mutableIntStateOf(0) }
     var available by remember { mutableStateOf(true) }
+    // The detector captures its threshold at construction. Retire the old sensor listener when the level changes
+    // and release the last listener when the dialog closes.
     DisposableEffect(level) {
         var peakAt = 0L
         val watcher = ShakeWatcher(

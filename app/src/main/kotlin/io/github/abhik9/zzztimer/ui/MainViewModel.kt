@@ -47,6 +47,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.minutes
 
+/** Everything the screen needs for one render. The countdown derives its remaining time from [Timer.deadline]. */
 @Immutable
 data class MainUiState(
     /** The running timer, `null` when there is none. */
@@ -69,6 +70,7 @@ data class MainUiState(
     val warns: Boolean get() = settings.warningVibration != WarningVibration.OFF || settings.shakeEnabled
 }
 
+/** Handles screen actions and combines Android state into snapshots that [MainActivity] collects while visible. */
 class MainViewModel(application: Application) : AndroidViewModel(application), MainActions {
 
     private val settings = SettingsStore.from(application)
@@ -77,11 +79,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application), M
 
     private val refreshes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val permissions = refreshes.onSubscription { emit(Unit) }.map { readPermissions() }
+    // Timer broadcasts and other controls can run while the screen is closed. Read the notification when collection
+    // starts or the activity resumes. Between those reads, use the timer supplied by each operation.
     private val visibleTimer = merge(
         timerChanges.onSubscription { emit(timer.current()) },
         refreshes.map { timer.current() },
     )
 
+    /** Initially null until settings, permissions, the posted timer and log size have all been read. */
     val state: StateFlow<MainUiState?> = combine(permissions, settings.changes, visibleTimer, diagnostics.sizes) {
             system,
             preferences,
@@ -95,7 +100,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), M
 
     private val blockedRequirements = Channel<Requirement>(Channel.CONFLATED)
 
-    /** What the user must resolve before a requested operation can run. */
+    /** One-shot requests to open a permission prompt. Re-rendering [state] must not relaunch the prompt. */
     val blocked: Flow<Requirement> = blockedRequirements.receiveAsFlow()
 
     private fun readPermissions() = MainUiState(

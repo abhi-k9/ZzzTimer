@@ -25,6 +25,7 @@ class ServiceLifecycle {
     var held = false
         private set
 
+    /** Includes fades waiting for the service's audio mutex. Each one keeps the service alive through cleanup. */
     var runningSleeps = 0
         private set
 

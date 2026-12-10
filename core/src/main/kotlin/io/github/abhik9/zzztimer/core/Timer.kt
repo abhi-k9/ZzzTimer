@@ -7,7 +7,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * The two device clocks a timer relies on.
  */
 interface DeviceClock {
-    /** Wall clock time, in milliseconds since the epoch. Can jump (time zone, manual or network changes). */
+    /** Milliseconds since the epoch. A clock correction changes this value. The time zone affects how it is displayed. */
     fun wallMillis(): Long
 
     /** Monotonic time since boot, in milliseconds, including deep sleep. */

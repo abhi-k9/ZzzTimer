@@ -58,7 +58,8 @@ import kotlin.time.Duration.Companion.seconds
 private val PRESETS_MINUTES = listOf(15, 30, 45, 60, 90, 120)
 
 /**
- * Remaining time of [timer], ticking every second, aligned on its deadline so that the displayed seconds are exact.
+ * Updates the visible countdown on second boundaries. On resume, recompute from [timer]'s deadline to include
+ * time spent off screen. Expiry is delivered independently by Android.
  * @param elapsedNow the `elapsedRealtime` clock.
  */
 @Composable

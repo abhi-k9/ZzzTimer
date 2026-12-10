@@ -60,6 +60,7 @@ internal class TimerNotification(
     override fun isAvailable(): Boolean =
         manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL_ID)?.importance != IMPORTANCE_NONE
 
+    /** Recover the timer after process recreation from the deadline extra and the displayed wall-clock end time. */
     override fun current(): Timer? {
         val notification = manager.activeNotifications.firstOrNull { it.id == ID }?.notification ?: return null
         val deadline = notification.extras.getLong(EXTRA_DEADLINE, 0L)

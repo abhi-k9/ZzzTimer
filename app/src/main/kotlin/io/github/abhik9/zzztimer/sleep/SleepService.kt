@@ -278,6 +278,7 @@ class SleepService : Service() {
                     }
                 }
             } finally {
+                // The worker may have been cancelled by a shake. Balance onSleepStarted on the thread that owns the lifecycle.
                 withContext(NonCancellable + Dispatchers.Main) {
                     lifecycle.onSleepFinished()
                     afterChange()
