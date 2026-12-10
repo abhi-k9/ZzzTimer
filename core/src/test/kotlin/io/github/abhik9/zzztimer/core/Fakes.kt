@@ -4,6 +4,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+/** [advance] simulates time passing. Change [wall] alone to simulate a clock correction during a running timer. */
 class FakeClock(var wall: Long = 1_000_000L, var elapsed: Long = 50_000L) : DeviceClock {
     override fun wallMillis() = wall
     override fun elapsedMillis() = elapsed
@@ -14,6 +15,7 @@ class FakeClock(var wall: Long = 1_000_000L, var elapsed: Long = 50_000L) : Devi
     }
 }
 
+/** Stores the last posted timer. Call [hide] to simulate Android removing its notification before a callback arrives. */
 class FakeDisplay(var available: Boolean = true) : TimerDisplay {
     var shown: Timer? = null
     var timeout: Duration? = null
@@ -34,6 +36,7 @@ class FakeDisplay(var available: Boolean = true) : TimerDisplay {
     }
 }
 
+/** Separate permission checks from scheduling so a test can simulate permission loss between the two calls. */
 class FakeTrigger(var permitted: Boolean = true, var armable: Boolean = true) : SleepTrigger {
     var armed: Timer? = null
     var warnAt: Long? = null
@@ -56,6 +59,7 @@ class FakeTrigger(var permitted: Boolean = true, var armable: Boolean = true) : 
     }
 }
 
+/** Records the order of volume and pause requests, including requests the simulated device ignores. */
 class FakeAudio(
     override var volume: Int = 10,
     override val minVolume: Int = 0,

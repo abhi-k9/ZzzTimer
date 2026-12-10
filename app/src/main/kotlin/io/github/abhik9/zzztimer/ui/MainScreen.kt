@@ -62,6 +62,8 @@ interface MainActions {
 }
 
 /**
+ * Renders [state] and forwards edits to [actions]. The activity supplies callbacks for system screens and pickers.
+ *
  * @param onResolve asks the user to resolve a [Requirement] (permission prompt or system settings).
  * @param onAllowMediaAccess opens the Notification access settings, which let ZzzTimer rewind the playing media.
  * @param onAllowBackground opens the settings where the user can lift the background restrictions of the app.

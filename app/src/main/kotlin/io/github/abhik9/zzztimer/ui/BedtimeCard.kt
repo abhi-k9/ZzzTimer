@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.abhik9.zzztimer.R
 
+/** Edits a local time of day. [MainViewModel.setBedtimeMinute] persists it and reschedules the bedtime check. */
 @Composable
 internal fun BedtimeCard(state: MainUiState, actions: MainActions, modifier: Modifier = Modifier) = SettingsCard(modifier) {
     SwitchItem(

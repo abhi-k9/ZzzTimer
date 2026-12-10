@@ -53,8 +53,9 @@ class SleepRoutine(
     }
 
     /**
-     * Playback is paused and the volume restored even when cancelled (e.g. when the system stops the service), except
-     * when cancelled with [StillAwake]. The volume is restored even when a step fails.
+     * Cancellation during the fade still runs cleanup. A [StillAwake] shake keeps playback going at the original
+     * volume. Other cancellations request a pause and restore the volume once playback has stopped. If the player
+     * ignores the pause, it stays at the lowered volume.
      */
     suspend fun run(): SleepReport {
         // Read at the time of the fade: the user may have changed the volume while the timer was running.
@@ -100,7 +101,7 @@ class SleepRoutine(
                         rewoundTo = fadeStart?.let { start -> session?.let { rewind(it, start) } }
                     }
                 } finally {
-                    // Whatever failed before: the volume must never stay low.
+                    // Even if seeking or reporting fails, apply the same volume policy.
                     restore(volume, evenIfPlaying = stillAwake)
                 }
             }

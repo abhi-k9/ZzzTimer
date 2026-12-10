@@ -50,6 +50,7 @@ fun Context.sleepTimer(): SleepTimer {
     )
 }
 
+/** Prepares the channel and bedtime alarm even when a receiver starts the process before the activity opens. */
 class ZzzTimerApp : Application() {
 
     override fun onCreate() {

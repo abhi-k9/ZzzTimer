@@ -187,6 +187,7 @@ internal fun DiagnosticsCard(
     }
 }
 
+/** Keep the draft as text so the field can be empty while editing. Only a value within the setting's range can be committed. */
 @Composable
 internal fun MinutesDialog(setting: DurationSetting, initial: Int, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
     var text by rememberSaveable { mutableStateOf(initial.toString()) }

@@ -14,6 +14,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+/** Coroutine test time drives both the fade delays and the fake player's position, so a full fade needs no real-time wait. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SleepRoutineTest {
 

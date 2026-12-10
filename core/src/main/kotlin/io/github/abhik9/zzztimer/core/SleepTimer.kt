@@ -83,6 +83,7 @@ class SleepTimer(
         return schedule(clock.elapsedMillis() + millis, millis)
     }
 
+    /** [deadline] identifies this timer in callbacks. [millis] is its remaining duration at the caller's clock sample. */
     private fun schedule(deadline: Long, millis: Long): StartResult {
         missingRequirement()?.let { return StartResult.Blocked(it) }
         val timer = Timer(deadline = deadline, endsAt = clock.wallMillis() + millis)

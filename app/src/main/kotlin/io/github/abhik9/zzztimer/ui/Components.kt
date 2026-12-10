@@ -150,6 +150,7 @@ internal fun SliderItem(
     ) { Text(stringResource(title)) }
 }
 
+/** The whole row owns the switch action so touch and accessibility users get a single target. */
 @Composable
 internal fun SwitchItem(
     @StringRes title: Int,
