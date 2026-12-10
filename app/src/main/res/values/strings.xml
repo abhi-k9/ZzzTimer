@@ -53,7 +53,7 @@
     <string name="vibration_medium">Medium</string>
     <string name="vibration_strong">Strong</string>
     <string name="action_test">Test</string>
-    <string name="warning_title">When</string>
+    <string name="warning_title">Warning lead time</string>
     <string name="warning_description">How long before the fade starts</string>
     <string name="shake_title">Shake to keep listening</string>
     <string name="shake_description">From the warning until the end of the fade, shaking the phone extends the timer by the “+” step, or stops the fade.</string>

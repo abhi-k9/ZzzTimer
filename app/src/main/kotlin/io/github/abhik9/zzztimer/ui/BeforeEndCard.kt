@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
@@ -19,12 +20,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.abhik9.zzztimer.R
 import io.github.abhik9.zzztimer.core.ShakeSetting
 import io.github.abhik9.zzztimer.core.WarningSetting
@@ -43,7 +42,6 @@ import io.github.abhik9.zzztimer.core.WarningVibration
 import io.github.abhik9.zzztimer.system.ShakeWatcher
 import io.github.abhik9.zzztimer.system.vibrate
 import java.text.NumberFormat
-import kotlin.math.roundToInt
 
 /** Labels of the [ShakeSetting] levels. */
 private val SHAKE_LEVELS = listOf(
@@ -61,9 +59,8 @@ private fun ShakeTestDialog(level: Int, onLevelChange: (Int) -> Unit, onDismiss:
     var force by remember { mutableDoubleStateOf(1.0) }
     var detected by remember { mutableIntStateOf(0) }
     var available by remember { mutableStateOf(true) }
-    // The detector captures its threshold at construction. Retire the old sensor listener when the level changes
-    // and release the last listener when the dialog closes.
-    DisposableEffect(level) {
+    // Only the interactive test follows the screen lifecycle. SleepService owns a separate watcher for a running timer.
+    LifecycleResumeEffect(context, level) {
         var peakAt = 0L
         val watcher = ShakeWatcher(
             context,
@@ -82,7 +79,7 @@ private fun ShakeTestDialog(level: Int, onLevelChange: (Int) -> Unit, onDismiss:
             },
         )
         available = watcher.start()
-        onDispose { watcher.stop() }
+        onPauseOrDispose { watcher.stop() }
     }
     val numbers = remember {
         NumberFormat.getNumberInstance().apply {
@@ -95,7 +92,7 @@ private fun ShakeTestDialog(level: Int, onLevelChange: (Int) -> Unit, onDismiss:
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.shake_test_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(if (available) R.string.shake_test_description else R.string.shake_unavailable))
                 LinearProgressIndicator(
                     progress = { (force / SHAKE_TEST_MAX_G).toFloat().coerceIn(0f, 1f) },
@@ -110,14 +107,14 @@ private fun ShakeTestDialog(level: Int, onLevelChange: (Int) -> Unit, onDismiss:
                     )
                 }
                 Text(stringResource(R.string.shake_strength_title), style = MaterialTheme.typography.labelLarge)
-                val slider = rememberSliderState(
-                    value = level.toFloat(),
-                    steps = ShakeSetting.range.last - ShakeSetting.range.first - 1,
-                    trackRange = ShakeSetting.range.first.toFloat()..ShakeSetting.range.last.toFloat(),
+                SettingSlider(
+                    title = R.string.shake_strength_title,
+                    value = level,
+                    range = ShakeSetting.range,
+                    step = 1,
+                    label = { stringResource(SHAKE_LEVELS[it - ShakeSetting.range.first]) },
+                    onChange = onLevelChange,
                 )
-                slider.value = level.toFloat()
-                Slider(state = slider, onValueChange = { onLevelChange(it.roundToInt()) })
-                Text(stringResource(SHAKE_LEVELS[level - ShakeSetting.range.first]))
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_done)) } },
@@ -169,16 +166,18 @@ internal fun BeforeEndCard(
             )
         }
     }
-    SettingsDivider()
-    SliderItem(
-        title = R.string.warning_title,
-        description = R.string.warning_description,
-        value = state.settings.warningMinutes,
-        range = WarningSetting.range,
-        step = 1,
-        label = { formatMinutes(it) },
-        onChange = actions::setWarningMinutes,
-    )
+    if (state.warns) {
+        SettingsDivider()
+        SliderItem(
+            title = R.string.warning_title,
+            description = R.string.warning_description,
+            value = state.settings.warningMinutes,
+            range = WarningSetting.range,
+            step = 1,
+            label = { formatMinutes(it) },
+            onChange = actions::setWarningMinutes,
+        )
+    }
     SettingsDivider()
     SwitchItem(
         title = R.string.shake_title,

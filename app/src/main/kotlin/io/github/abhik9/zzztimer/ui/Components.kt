@@ -31,12 +31,14 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.abhik9.zzztimer.R
-import java.util.Calendar
+import java.util.Date
+import java.util.TimeZone
 import kotlin.math.roundToInt
 
 @Composable
@@ -111,7 +113,7 @@ private fun MeasureFormat.formatParts(value: Int, large: MeasureUnit, small: Mea
     }
 }
 
-/** Picks a value of [range] in [step]s, saved once released. */
+/** The label and slider share the full row width so large text leaves room for the slider track. */
 @Composable
 internal fun SliderItem(
     @StringRes title: Int,
@@ -122,6 +124,26 @@ internal fun SliderItem(
     label: @Composable (Int) -> String,
     onChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
+) = ListItem(
+    supportingContent = {
+        Column {
+            Text(stringResource(description))
+            SettingSlider(title, value, range, step, label, onChange)
+        }
+    },
+    colors = settingsItemColors(),
+    modifier = modifier,
+) { Text(stringResource(title)) }
+
+/** Show the draft value while dragging and commit once on release, including when calibrating the shake detector. */
+@Composable
+internal fun SettingSlider(
+    @StringRes title: Int,
+    value: Int,
+    range: IntRange,
+    step: Int,
+    label: @Composable (Int) -> String,
+    onChange: (Int) -> Unit,
 ) {
     // Keep drag updates local. Preferences are written once at the end of the gesture.
     val slider = remember(value, range, step) {
@@ -132,22 +154,19 @@ internal fun SliderItem(
         )
     }
     val currentLabel = label(slider.value.roundToInt())
-    ListItem(
-        supportingContent = {
-            Column {
-                Text(stringResource(description))
-                Slider(
-                    state = slider,
-                    onValueChange = { slider.value = it },
-                    onValueChangeFinished = { onChange(slider.value.roundToInt()) },
-                    modifier = Modifier.semantics { stateDescription = currentLabel },
-                )
-            }
-        },
-        trailingContent = { Text(currentLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) },
-        colors = settingsItemColors(),
-        modifier = modifier,
-    ) { Text(stringResource(title)) }
+    val name = stringResource(title)
+    Column {
+        Text(currentLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Slider(
+            state = slider,
+            onValueChange = { slider.value = it },
+            onValueChangeFinished = { onChange(slider.value.roundToInt()) },
+            modifier = Modifier.semantics {
+                contentDescription = name
+                stateDescription = currentLabel
+            },
+        )
+    }
 }
 
 /** The whole row owns the switch action so touch and accessibility users get a single target. */
@@ -165,15 +184,14 @@ internal fun SwitchItem(
     modifier = modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
 ) { Text(stringResource(title)) }
 
-/** A time of the day, in [minute]s, in the user's time format. */
+/** Format a recurring local time in the user's clock format. A fixed zone keeps today's DST gap out of the label. */
 @Composable
 internal fun formatTimeOfDay(minute: Int): String {
     val context = LocalContext.current
-    return remember(minute, context) {
-        val time = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, minute / 60)
-            set(Calendar.MINUTE, minute % 60)
-        }.time
-        DateFormat.getTimeFormat(context).format(time)
+    val locale = LocalConfiguration.current.locales[0]
+    val use24Hours = DateFormat.is24HourFormat(context)
+    return remember(minute, locale, use24Hours) {
+        val format = DateFormat.getTimeFormat(context).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        format.format(Date(minute * 60_000L))
     }
 }

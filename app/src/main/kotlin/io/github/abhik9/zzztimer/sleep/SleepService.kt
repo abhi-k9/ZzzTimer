@@ -39,7 +39,6 @@ import io.github.abhik9.zzztimer.ui.MainActivity
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.job
@@ -148,7 +147,7 @@ class SleepService : Service() {
      * volume as far as it could.
      */
     private val scope = CoroutineScope(
-        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error -> diagnostics.warn("sleep: failed", error) },
+        SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, error -> diagnostics.warn("sleep: failed", error) },
     )
 
     /** Sleeps run one at a time, so that a volume is never restored in the middle of another fade. */
@@ -259,31 +258,33 @@ class SleepService : Service() {
     }
 
     private fun sleep(deadline: Long) {
-        lifecycle.onSleepStarted()
         scope.launch {
+            // Enter the try/finally on the service thread before queuing any audio work. A shake can cancel
+            // the job while it waits for the mutex or before the worker starts.
+            lifecycle.onSleepStarted()
             try {
-                mutex.withLock {
-                    val settings = SettingsStore.from(this@SleepService)
-                    val audio = AndroidMediaAudio(getSystemService(AudioManager::class.java), diagnostics)
-                    val report = SleepRoutine(
-                        audio = audio,
-                        media = { SessionPlayingMedia.find(this@SleepService, diagnostics) },
-                        fade = settings.fadeSeconds.seconds,
-                        log = diagnostics,
-                    ).run()
-                    diagnostics.record { "sleep: $report" }
-                    if (deadline > 0 && deadline == settings.testDeadline) {
-                        settings.testDeadline = 0
-                        TestReportNotification.post(this@SleepService, report)
-                    }
-                }
+                mutex.withLock { runSleep(deadline) }
             } finally {
-                // The worker may have been cancelled by a shake. Balance onSleepStarted on the thread that owns the lifecycle.
-                withContext(NonCancellable + Dispatchers.Main) {
-                    lifecycle.onSleepFinished()
-                    afterChange()
-                }
+                lifecycle.onSleepFinished()
+                afterChange()
             }
+        }
+    }
+
+    /** Player calls and fade delays run on a worker. Only the deadline marked by the in-app test produces a report. */
+    private suspend fun runSleep(deadline: Long) = withContext(Dispatchers.Default) {
+        val settings = SettingsStore.from(this@SleepService)
+        val audio = AndroidMediaAudio(getSystemService(AudioManager::class.java), diagnostics)
+        val report = SleepRoutine(
+            audio = audio,
+            media = { SessionPlayingMedia.find(this@SleepService, diagnostics) },
+            fade = settings.fadeSeconds.seconds,
+            log = diagnostics,
+        ).run()
+        diagnostics.record { "sleep: $report" }
+        if (deadline > 0 && deadline == settings.testDeadline) {
+            settings.testDeadline = 0
+            TestReportNotification.post(this@SleepService, report)
         }
     }
 
