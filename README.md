@@ -24,7 +24,10 @@ New to the codebase? [Build and run the debug app](#building), then [follow a ti
   minutes before (1 by default). The **Test** button vibrates right away.
 - **Shake to keep listening** (optional): from the warning until the end of the fade, shaking the phone extends the
   timer by the `+` step, or stops the fade: playback goes on at its volume, with a new timer. The shake strength has five
-  levels, so that turning over in bed doesn't count; **Test the shake** shows how hard you shake against what is needed.
+  levels. **Test the shake** shows how hard you shake against the selected threshold. The test pauses when you leave
+  the app. A running timer can still listen for shakes after its warning, including while the screen is locked.
+
+The warning lead time appears when vibration or shake detection is on. Adjusting a slider saves its value when you release it.
 
 **When the timer ends**:
 - **Fade out**: how long the volume takes to go down, whatever the volume: 30 seconds by default, up to a minute, or off
@@ -33,7 +36,8 @@ New to the codebase? [Build and run the debug app](#building), then [follow a ti
   whether it could lower the volume, pause and rewind.
 
 **Bedtime** (optional): from bedtime (23:00 by default) and for 3 hours, playing something without a timer starts one of
-the default duration.
+the default duration. Bedtime follows local time. If the clocks skip the selected time, that night's start moves forward
+by the length of the clock change. The listening window lasts three elapsed hours.
 
 **Rewind to where the fade started** (optional): once paused, playback goes back to where the volume started to fade,
 plus 5% of the fade, and at most the fade played at 3× speed. It needs *Notification access*, only to find the playing
@@ -122,6 +126,10 @@ Start with the JVM tests when changing timer rules.
 [SleepTimerTest.kt](core/src/test/kotlin/io/github/abhik9/zzztimer/core/SleepTimerTest.kt) uses a fake display, trigger
 and two clocks. Advance the elapsed clock to exercise a deadline and change the wall clock independently to exercise
 a clock correction. Service ownership and audio cleanup have their own suites in the same directory.
+
+For bedtime changes, [BedtimeTest.kt](core/src/test/kotlin/io/github/abhik9/zzztimer/core/BedtimeTest.kt) covers a
+clock change in Nuuk that shifts a 23:30 bedtime into the next calendar day. For shake UI changes, open **Test the shake**,
+adjust the strength, then leave and reopen the app. The dialog should resume sampling with the saved strength.
 
 ## Building
 

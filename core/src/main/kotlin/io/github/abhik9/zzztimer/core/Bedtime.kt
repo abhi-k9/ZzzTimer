@@ -1,5 +1,7 @@
 package io.github.abhik9.zzztimer.core
 
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZonedDateTime
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -29,37 +31,39 @@ data class BedtimeCheck(
  * every [interval] during the window.
  */
 class Bedtime(
-    private val startMinute: Int,
-    private val window: Duration = 3.hours,
-    private val interval: Duration = 5.minutes,
+    startMinute: Int,
+    window: Duration = 3.hours,
+    interval: Duration = 5.minutes,
 ) {
-    /** The window open at [now], `null` when none is: today's, or yesterday's still open after midnight. */
-    private fun openWindow(now: ZonedDateTime): ClosedRange<ZonedDateTime>? {
-        val today = start(now)
-        return listOf(today.minusDays(1), today)
-            .map { it..it.plus(window.toJavaDuration()) }
-            .firstOrNull { !now.isBefore(it.start) && now.isBefore(it.endInclusive) }
+    private val bedtime = LocalTime.ofSecondOfDay(BedtimeSetting.sanitize(startMinute) * 60L)
+    private val windowLength = window.toJavaDuration()
+    private val checkInterval = interval.toJavaDuration()
+
+    private data class Bedtimes(val previous: ZonedDateTime, val next: ZonedDateTime)
+
+    /** Resolve each calendar date independently. A clock change can move a skipped bedtime into the following day. */
+    private fun bedtimesAround(now: ZonedDateTime): Bedtimes {
+        fun start(date: LocalDate) = date.atTime(bedtime).atZone(now.zone)
+        val date = now.toLocalDate()
+        val today = start(date)
+        if (!now.isBefore(today)) return Bedtimes(today, start(date.plusDays(1)))
+        val yesterday = start(date.minusDays(1))
+        return if (now.isBefore(yesterday)) Bedtimes(start(date.minusDays(2)), yesterday) else Bedtimes(yesterday, today)
     }
 
-    private fun start(now: ZonedDateTime): ZonedDateTime {
-        val minute = BedtimeSetting.sanitize(startMinute)
-        return now.toLocalDate().atTime(minute / 60, minute % 60).atZone(now.zone)
-    }
-
-    fun isWithin(now: ZonedDateTime): Boolean = openWindow(now) != null
+    fun isWithin(now: ZonedDateTime): Boolean = now.isBefore(bedtimesAround(now).previous.plus(windowLength))
 
     /** The next start of a window, after [now]. */
-    fun nextStart(now: ZonedDateTime): ZonedDateTime = start(now).let { if (now.isBefore(it)) it else start(now.plusDays(1)) }
+    fun nextStart(now: ZonedDateTime): ZonedDateTime = bedtimesAround(now).next
 
     /** During a window, in an [interval] while it lasts; otherwise at the next start. */
-    fun nextCheck(now: ZonedDateTime): ZonedDateTime {
-        val open = openWindow(now) ?: return nextStart(now)
-        val next = now.plus(interval.toJavaDuration())
-        return if (next.isBefore(open.endInclusive)) next else nextStart(now)
-    }
+    fun nextCheck(now: ZonedDateTime): ZonedDateTime = check(now, timerRunning = false, playing = false).next
 
-    fun check(now: ZonedDateTime, timerRunning: Boolean, playing: Boolean) = BedtimeCheck(
-        startTimer = isWithin(now) && playing && !timerRunning,
-        next = nextCheck(now),
-    )
+    fun check(now: ZonedDateTime, timerRunning: Boolean, playing: Boolean): BedtimeCheck {
+        val (previous, next) = bedtimesAround(now)
+        val end = previous.plus(windowLength)
+        if (!now.isBefore(end)) return BedtimeCheck(startTimer = false, next = next)
+        val poll = now.plus(checkInterval)
+        return BedtimeCheck(startTimer = playing && !timerRunning, next = if (poll.isBefore(end)) poll else next)
+    }
 }

@@ -16,7 +16,7 @@ import io.github.abhik9.zzztimer.core.ShakeSetting
 class ShakeWatcher(
     context: Context,
     level: Int,
-    private val onForce: (Double) -> Unit = {},
+    private val onForce: ((Double) -> Unit)? = null,
     private val onShake: () -> Unit,
 ) : SensorEventListener {
 
@@ -33,9 +33,10 @@ class ShakeWatcher(
 
     override fun onSensorChanged(event: SensorEvent) {
         val (x, y, z) = event.values
-        onForce(ShakeDetector.gForce(x, y, z))
+        val force = ShakeDetector.gForce(x, y, z)
+        onForce?.invoke(force)
         // Sensor timestamps are in nanoseconds, on a monotonic timeline.
-        if (detector.onSample(event.timestamp / 1_000_000, x, y, z)) onShake()
+        if (detector.onSample(event.timestamp / 1_000_000, force)) onShake()
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit

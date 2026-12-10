@@ -1,0 +1,4 @@
+• Fixed bedtime scheduling around clock changes that skip past midnight.
+• Fixed a timing issue that could leave the sleep service running after a shake cancelled a fade.
+• The shake test pauses when you leave the app. Its controls scroll on small screens.
+• Settings sliders have more room for large text and announce their name and value to screen readers.

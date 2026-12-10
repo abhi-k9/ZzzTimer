@@ -49,6 +49,25 @@ class BedtimeTest {
     }
 
     @Test
+    fun `a skipped bedtime leaves the previous night's window intact`() {
+        // Nuuk skips from 22:59 on March 28 to 00:00 on March 29. Friday's 23:30 still exists.
+        val late = Bedtime(startMinute = 23 * 60 + 30)
+        val saturday = ZonedDateTime.parse("2026-03-28T00:10-02:00[America/Nuuk]")
+        assertEquals(BedtimeCheck(true, saturday.plusMinutes(5)), late.check(saturday, timerRunning = false, playing = true))
+        assertFalse(late.isWithin(saturday.withHour(2).withMinute(30)))
+    }
+
+    @Test
+    fun `a bedtime shifted past midnight is still the next alarm after midnight`() {
+        val late = Bedtime(startMinute = 23 * 60 + 30)
+        val sunday = ZonedDateTime.parse("2026-03-29T00:10-01:00[America/Nuuk]")
+        val shiftedStart = sunday.withMinute(30)
+        assertEquals(shiftedStart, late.nextStart(sunday))
+        assertEquals(BedtimeCheck(false, shiftedStart), late.check(sunday, timerRunning = false, playing = true))
+        assertEquals(BedtimeCheck(true, shiftedStart.plusMinutes(5)), late.check(shiftedStart, timerRunning = false, playing = true))
+    }
+
+    @Test
     fun `a window after midnight`() {
         val early = Bedtime(startMinute = 30)
         assertTrue(early.isWithin(at(11, 0, 30)))

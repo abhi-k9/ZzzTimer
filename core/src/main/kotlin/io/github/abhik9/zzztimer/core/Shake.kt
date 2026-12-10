@@ -34,12 +34,16 @@ class ShakeDetector(
 
     private val peakTimes = ArrayDeque<Long>()
 
+    /** Accept a raw accelerometer sample in m/s². */
+    fun onSample(timeMillis: Long, x: Float, y: Float, z: Float): Boolean = onSample(timeMillis, gForce(x, y, z))
+
     /**
+     * Accept the same force in g that the calibration dialog displays.
      * @param timeMillis when the sample was taken, on any monotonic timeline.
      * @return whether this sample completes a shake. Detection then starts over.
      */
-    fun onSample(timeMillis: Long, x: Float, y: Float, z: Float): Boolean {
-        if (gForce(x, y, z) < thresholdG) return false
+    fun onSample(timeMillis: Long, forceG: Double): Boolean {
+        if (forceG < thresholdG) return false
         val last = peakTimes.lastOrNull()
         if (last != null && timeMillis - last < minGapMillis) return false
         peakTimes.addLast(timeMillis)
