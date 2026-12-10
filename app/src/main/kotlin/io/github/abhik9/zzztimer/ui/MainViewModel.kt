@@ -79,6 +79,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), M
 
     private val refreshes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val permissions = refreshes.onSubscription { emit(Unit) }.map { readPermissions() }
+
     // Timer broadcasts and other controls can run while the screen is closed. Read the notification when collection
     // starts or the activity resumes. Between those reads, use the timer supplied by each operation.
     private val visibleTimer = merge(

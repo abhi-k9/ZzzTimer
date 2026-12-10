@@ -46,6 +46,7 @@ class DiagnosticsLog private constructor(private val dir: File, private val isEn
 
     private val current = File(dir, "diagnostics.log")
     private val previous = File(dir, "diagnostics.1.log")
+
     // Crash logging writes on the crashing thread, so it must share the file lock with the queued writer and exports.
     private val lock = Any()
 
