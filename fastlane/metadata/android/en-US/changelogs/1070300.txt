@@ -1,0 +1,4 @@
+• Starting, changing or testing a timer in the app brings the countdown into view.
+• The countdown and Stop button are easier to read. Theme and vibration choices fit better with large text.
+• Screen readers give the time left in seconds during the final minute.
+• Shake detection stops when you turn it off or replace a timer. Strength changes take effect immediately, and a shake during an earlier fade can no longer replace a new timer.
