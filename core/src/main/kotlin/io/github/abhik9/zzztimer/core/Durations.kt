@@ -28,13 +28,16 @@ fun ceilMinutes(duration: Duration): Int {
     return ((millis + minute - 1) / minute).toInt().coerceAtLeast(1)
 }
 
-/**
- * Formats a countdown rounded up to the second: `H:MM:SS`, or `M:SS` under an hour. Negative values show `0:00`.
- */
-fun formatCountdown(remaining: Duration): String {
+/** Whole seconds to display and announce. A positive fraction still has a second left on the clock. */
+fun countdownSeconds(remaining: Duration): Long {
     val millis = remaining.inWholeMilliseconds.coerceAtLeast(0)
     val second = 1.seconds.inWholeMilliseconds
-    val totalSeconds = millis / second + if (millis % second > 0) 1 else 0
+    return millis / second + if (millis % second > 0) 1 else 0
+}
+
+/** Formats the countdown as `H:MM:SS`, or `M:SS` under an hour. Negative values show `0:00`. */
+fun formatCountdown(remaining: Duration): String {
+    val totalSeconds = countdownSeconds(remaining)
     val hours = totalSeconds / 3600
     val minutes = totalSeconds % 3600 / 60
     val seconds = totalSeconds % 60

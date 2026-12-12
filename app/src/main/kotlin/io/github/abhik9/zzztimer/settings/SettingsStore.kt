@@ -15,6 +15,8 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlin.time.Duration.Companion.minutes
 
 /** Night mode of the app, independent of the system one. */
@@ -152,12 +154,24 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
         diagnosticsEnabled = diagnosticsEnabled,
     )
 
-    /** Emits the current settings, then every change. */
-    val changes: Flow<UserSettings> = callbackFlow {
-        // The listener is referenced until the flow completes: SharedPreferences only keeps weak references.
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(snapshot()) }
+    /** The test deadline is service bookkeeping and has no effect on the screen. */
+    val changes: Flow<UserSettings>
+        get() = observe { it != KEY_TEST_DEADLINE }.map { snapshot() }
+
+    /** A watch only needs the active strength. A null level tells the service to release the sensor. */
+    internal val shakeLevels: Flow<Int?>
+        get() = observe { it == KEY_SHAKE || it == KEY_SHAKE_LEVEL }
+            .map { if (shakeEnabled) shakeLevel else null }
+            .distinctUntilChanged()
+
+    /** Coalesce invalidations before reading preferences. A null key means the whole file was cleared. */
+    private fun observe(relevant: (String) -> Boolean): Flow<Unit> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || relevant(key)) trySend(Unit)
+        }
         prefs.registerOnSharedPreferenceChangeListener(listener)
-        send(snapshot())
+        trySend(Unit)
+        // Keep a strong reference for the lifetime of the collector. SharedPreferences holds it weakly.
         awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }.conflate()
 

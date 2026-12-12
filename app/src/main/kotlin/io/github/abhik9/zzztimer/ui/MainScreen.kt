@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -20,11 +21,13 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -37,6 +40,7 @@ import io.github.abhik9.zzztimer.settings.ThemeMode
 import io.github.abhik9.zzztimer.system.explanation
 import io.github.abhik9.zzztimer.system.title
 import io.github.abhik9.zzztimer.ui.theme.ZzzTimerTheme
+import kotlinx.coroutines.launch
 
 /** User intents of the [MainScreen], implemented by [MainViewModel]. */
 interface MainActions {
@@ -83,6 +87,15 @@ fun MainScreen(
     elapsedNow: () -> Long = SystemClock::elapsedRealtime,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    // Only explicit starts on this screen reveal the timer or permission warning. A widget, alarm or
+    // settings refresh should leave the user's place in the settings alone.
+    val revealTimer: () -> Unit = {
+        focus.clearFocus()
+        scope.launch { scroll.animateScrollTo(0) }
+    }
     var editing by rememberSaveable { mutableStateOf<DurationSetting?>(null) }
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -91,7 +104,8 @@ fun MainScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .verticalScroll(scroll)
                 .padding(padding),
             contentAlignment = Alignment.TopCenter,
         ) {
@@ -110,13 +124,28 @@ fun MainScreen(
                     WarningCard(title = R.string.restricted_title, body = R.string.restricted_explanation, onClick = onAllowBackground)
                 }
                 TimerCard(state, actions, elapsedNow)
-                StartTimerCard(state, actions, elapsedNow)
+                StartTimerCard(
+                    state = state,
+                    elapsedNow = elapsedNow,
+                    onStart = {
+                        actions.start(it)
+                        revealTimer()
+                    },
+                )
                 SectionHeader(R.string.section_durations)
                 DurationsCard(state, onEdit = { editing = it })
                 SectionHeader(R.string.section_before_end)
                 BeforeEndCard(state, actions, onAllowExactAlarms = { onResolve(Requirement.EXACT_ALARMS) })
                 SectionHeader(R.string.section_timer_end)
-                TimerEndCard(state, actions, onAllowMediaAccess)
+                TimerEndCard(
+                    state = state,
+                    actions = actions,
+                    onAllowMediaAccess = onAllowMediaAccess,
+                    onTest = {
+                        actions.testTimerEnd()
+                        revealTimer()
+                    },
+                )
                 SectionHeader(R.string.section_bedtime)
                 BedtimeCard(state, actions)
                 SectionHeader(R.string.section_appearance)

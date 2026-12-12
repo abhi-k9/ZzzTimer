@@ -25,9 +25,9 @@ class ServiceLifecycle {
     var held = false
         private set
 
-    /** Includes fades waiting for the service's audio mutex. Each one keeps the service alive through cleanup. */
-    var runningSleeps = 0
-        private set
+    // Two deliveries can overlap, even for the same deadline. Each keeps the service alive through cleanup.
+    private val sleepDeadlines = mutableListOf<Long>()
+    val runningSleeps: Int get() = sleepDeadlines.size
 
     /** Deadline of the timer whose end is watched, `null` when not watching. */
     var watched: Long? = null
@@ -55,9 +55,14 @@ class ServiceLifecycle {
         watched = deadline
     }
 
-    /** Watching the timer of [deadline] lasted long enough: the deadline was never signaled, or it slept without us. */
+    /** A replacement timer, disabled setting or unavailable sensor ends the watch even during a fade. */
+    fun stopWatching() {
+        watched = null
+    }
+
+    /** A dismissal, timeout or completed fade ends only its own watch. Keep listening during the matching fade. */
     fun onWatchExpired(deadline: Long) {
-        if (watched == deadline && runningSleeps == 0) watched = null
+        if (watched == deadline && deadline !in sleepDeadlines) stopWatching()
     }
 
     /**
@@ -66,13 +71,13 @@ class ServiceLifecycle {
      */
     fun onShake(current: Long?): ShakeAction {
         val action = when {
-            watched == null -> ShakeAction.NONE
-            runningSleeps > 0 -> ShakeAction.STOP_SLEEP
+            watched == null || (current != null && current != watched) -> ShakeAction.NONE
+            watched in sleepDeadlines -> ShakeAction.STOP_SLEEP
             current == watched -> ShakeAction.EXTEND
             else -> ShakeAction.NONE
         }
         // Once is enough: a new timer has its own warning.
-        watched = null
+        stopWatching()
         return action
     }
 
@@ -91,20 +96,13 @@ class ServiceLifecycle {
         return mode
     }
 
-    fun onSleepStarted() {
-        runningSleeps++
+    fun onSleepStarted(deadline: Long) {
+        sleepDeadlines.add(deadline)
     }
 
-    /** No sleep follows the deadline (e.g. a dismissal): nothing to watch anymore. */
-    fun onNoSleep() {
-        if (runningSleeps == 0) watched = null
-    }
-
-    /** Watching ends with the sleeps: a shake can stop a fade, not a later timer. */
-    fun onSleepFinished() {
-        check(runningSleeps > 0) { "No sleep is running" }
-        runningSleeps--
-        if (runningSleeps == 0) watched = null
+    fun onSleepFinished(deadline: Long) {
+        check(sleepDeadlines.remove(deadline)) { "No sleep is running for $deadline" }
+        onWatchExpired(deadline)
     }
 }
 

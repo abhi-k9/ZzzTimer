@@ -67,7 +67,7 @@
     <string name="shake_test_title">Test the shake</string>
     <string name="shake_test_item_description">See how hard you need to shake, and adjust the strength</string>
     <string name="shake_test_description">Shake the phone a few times in a row, as you would in bed.</string>
-    <string name="shake_unavailable">This device has no accelerometer: shakes can’t be detected.</string>
+    <string name="shake_unavailable">Shake detection is unavailable on this device.</string>
     <string name="shake_test_force">Now %1$s g, needed %2$s g</string>
     <string name="shake_test_detected">Shake detected (%1$s)</string>
     <string name="action_done">Done</string>

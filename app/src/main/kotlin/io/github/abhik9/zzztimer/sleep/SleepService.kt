@@ -14,9 +14,7 @@ import android.media.AudioManager
 import android.os.Build.VERSION.SDK_INT
 import android.os.Build.VERSION_CODES.Q
 import android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.core.content.IntentCompat
@@ -35,14 +33,21 @@ import io.github.abhik9.zzztimer.sleepTimer
 import io.github.abhik9.zzztimer.system.ShakeWatcher
 import io.github.abhik9.zzztimer.system.vibrate
 import io.github.abhik9.zzztimer.timer.TimerNotification
+import io.github.abhik9.zzztimer.timerChanges
 import io.github.abhik9.zzztimer.ui.MainActivity
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -150,6 +155,9 @@ class SleepService : Service() {
         SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, error -> diagnostics.warn("sleep: failed", error) },
     )
 
+    /** A shake can cancel all queued audio work together. The service still owns the watch and its cleanup. */
+    private val sleeps = scope + SupervisorJob(scope.coroutineContext.job)
+
     /** Sleeps run one at a time, so that a volume is never restored in the middle of another fade. */
     private val mutex = Mutex()
 
@@ -160,8 +168,7 @@ class SleepService : Service() {
     /** The timer notification of the [hold], to stay in the foreground with it. */
     private var heldNotification: Pair<Int, Notification>? = null
     private var shakeWatcher: ShakeWatcher? = null
-    private val handler = Handler(Looper.getMainLooper())
-    private var watchExpiry: Runnable? = null
+    private var watchJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -195,35 +202,63 @@ class SleepService : Service() {
 
     private fun watch(intent: Intent, startId: Int) {
         val deadline = intent.getLongExtra(EXTRA_DEADLINE, 0L)
-        // startForeground() must be called right away: with the timer notification when held.
+        // Check ownership before foregrounding the held notification, which may still carry the previous deadline.
+        val settings = SettingsStore.from(this)
+        val requested = settings.shakeEnabled && lifecycle.watched != deadline && sleepTimer().onWarning(deadline)
+        // Even a stale foreground command must satisfy Android's startForeground requirement.
         val (id, notification) = heldNotification ?: (NOTIFICATION_ID to watchNotification())
         val inForeground = enterForeground(id, notification, ForegroundMode.LONG)
-        val settings = SettingsStore.from(this)
-        if (inForeground && settings.shakeEnabled) {
+        if (inForeground && requested) {
+            watchJob?.cancel()
             lifecycle.onWatch(deadline)
-            if (shakeWatcher == null) {
-                shakeWatcher = ShakeWatcher(this, settings.shakeLevel, onShake = ::onShake).takeIf { it.start() }
-            }
-            watchExpiry?.let(handler::removeCallbacks)
-            watchExpiry = Runnable {
-                lifecycle.onWatchExpired(deadline)
-                afterChange()
-            }.also { handler.postDelayed(it, deadline - SystemClock.elapsedRealtime() + WATCH_AFTER_DEADLINE.inWholeMilliseconds) }
+            monitorWatch(deadline, settings)
         }
-        diagnostics.record { "service: watch #$startId, deadline=$deadline, foreground=$inForeground, shakes=${shakeWatcher != null}" }
+        diagnostics.record { "service: watch #$startId, deadline=$deadline, foreground=$inForeground, watching=${lifecycle.watched}" }
         afterChange()
     }
 
+    /** Observe replacements and preference changes only while the warning or its fade is active. */
+    private fun monitorWatch(deadline: Long, settings: SettingsStore) {
+        // Store the job before starting it. Registration can fail immediately and end the watch.
+        watchJob = scope.launch(start = CoroutineStart.LAZY) {
+            launch {
+                // The notification disappears at expiry. A null timer must still allow a shake during the fade.
+                timerChanges.first { it != null && it.deadline != deadline }
+                lifecycle.stopWatching()
+                afterChange()
+            }
+            launch {
+                delay(deadline - SystemClock.elapsedRealtime() + WATCH_AFTER_DEADLINE.inWholeMilliseconds)
+                lifecycle.onWatchExpired(deadline)
+                afterChange()
+            }
+            settings.shakeLevels.collect { level ->
+                shakeWatcher?.stop()
+                shakeWatcher = level?.let { ShakeWatcher(this@SleepService, it, onShake = ::onShake) }?.takeIf { it.start() }
+                if (shakeWatcher == null) {
+                    if (level != null) diagnostics.record { "service: shake sensor unavailable" }
+                    lifecycle.stopWatching()
+                    afterChange()
+                }
+            }
+        }
+        watchJob?.start()
+    }
+
     private fun onShake() {
-        val action = lifecycle.onShake(current = sleepTimer().current()?.deadline)
+        val settings = SettingsStore.from(this)
+        val timer = sleepTimer()
+        // A sensor event may already be queued when the user turns off shake detection.
+        if (!settings.shakeEnabled) lifecycle.stopWatching()
+        val action = lifecycle.onShake(current = timer.current()?.deadline)
         diagnostics.record { "shake: $action" }
         if (action != ShakeAction.NONE) vibrate(WarningVibration.LIGHT)
         when (action) {
-            ShakeAction.EXTEND -> sleepTimer().extend()
+            ShakeAction.EXTEND -> timer.extend()
             ShakeAction.STOP_SLEEP -> {
                 // Playback goes on, at its volume from before the fade, with a new timer.
-                scope.coroutineContext.job.children.forEach { it.cancel(StillAwake()) }
-                sleepTimer().start(SettingsStore.from(this).timerSettings().increment)
+                sleeps.coroutineContext.cancelChildren(StillAwake())
+                timer.start(settings.timerSettings().increment)
             }
             ShakeAction.NONE -> Unit
         }
@@ -253,19 +288,19 @@ class SleepService : Service() {
         // type, which may fade out (see hold()). Its timer notification is replaced: the timer has ended.
         lifecycle.onDeadline(requested = foreground)?.let { enterForeground(NOTIFICATION_ID, sleepingNotification(), it) }
         heldNotification = null
-        if (outcome == DeadlineOutcome.SLEEP) sleep(deadline) else lifecycle.onNoSleep()
+        if (outcome == DeadlineOutcome.SLEEP) sleep(deadline) else lifecycle.onWatchExpired(deadline)
         afterChange()
     }
 
     private fun sleep(deadline: Long) {
-        scope.launch {
+        sleeps.launch {
             // Enter the try/finally on the service thread before queuing any audio work. A shake can cancel
             // the job while it waits for the mutex or before the worker starts.
-            lifecycle.onSleepStarted()
+            lifecycle.onSleepStarted(deadline)
             try {
                 mutex.withLock { runSleep(deadline) }
             } finally {
-                lifecycle.onSleepFinished()
+                lifecycle.onSleepFinished(deadline)
                 afterChange()
             }
         }
@@ -293,8 +328,8 @@ class SleepService : Service() {
         if (lifecycle.watched == null) {
             shakeWatcher?.stop()
             shakeWatcher = null
-            watchExpiry?.let(handler::removeCallbacks)
-            watchExpiry = null
+            watchJob?.cancel()
+            watchJob = null
         }
         stopWhenIdle()
     }
@@ -317,7 +352,6 @@ class SleepService : Service() {
 
     override fun onDestroy() {
         shakeWatcher?.stop()
-        handler.removeCallbacksAndMessages(null)
         // Cancels a running fade: the routine still pauses playback and restores the volume.
         scope.cancel()
         super.onDestroy()

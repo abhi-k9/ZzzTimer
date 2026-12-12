@@ -18,6 +18,8 @@ New to the codebase? [Build and run the debug app](#building), then [follow a ti
 - **Notification**: extend, reduce or stop the timer. Dismissing it (possible since Android 14) stops the timer.
 - **App** (launcher, notification tap, or long press on the tile): pick a preset or enter hours and minutes
   for a timer of up to 24 hours. **Set to** replaces the running timer. The editor keeps your draft across rotation.
+  Starting, replacing or testing a timer in the app brings the countdown into view. A screen reader gives the
+  time left in seconds during the final minute.
 
 **Before the timer ends**:
 - **Vibrate**: a small vibration warns that the fade starts soon (light by default, up to strong, or off), 1 to 10
@@ -26,8 +28,12 @@ New to the codebase? [Build and run the debug app](#building), then [follow a ti
   timer by the `+` step, or stops the fade: playback goes on at its volume, with a new timer. The shake strength has five
   levels. **Test the shake** shows how hard you shake against the selected threshold. The test pauses when you leave
   the app. A running timer can still listen for shakes after its warning, including while the screen is locked.
+  You can change the strength while it listens. Turning the feature off or changing the timer deadline ends
+  that listening session.
 
 The warning lead time appears when vibration or shake detection is on. Adjusting a slider saves its value when you release it.
+The timer must run longer than the lead time to get a warning. For example, a two-minute timer with a one-minute
+lead gives you a minute to shake the phone before the fade. A one-minute timer with the same lead skips the warning.
 
 **When the timer ends**:
 - **Fade out**: how long the volume takes to go down, whatever the volume: 30 seconds by default, up to a minute, or off
@@ -115,7 +121,9 @@ default, capped at about 512 KB, and never leaves the device unless exported (se
    changing its foreground notification. Changing that notification can remove the running timer from Android's
    active notification list.
 4. [SleepService.kt](app/src/main/kotlin/io/github/abhik9/zzztimer/sleep/SleepService.kt) owns the foreground
-   notification and shake sensor. `ServiceLifecycle` tracks the timer hold, shake watch and active fades.
+   notification and shake sensor. [ServiceLifecycle](core/src/main/kotlin/io/github/abhik9/zzztimer/core/ServiceLifecycle.kt)
+   tracks the timer hold, shake watch and active fades by deadline. A new deadline cancels the old watch.
+   A cleared notification can mean the fade just started, so the watch stays active until the matching fade finishes.
    `SleepRoutine` runs the fade, pause and optional rewind on a worker dispatcher. If a shake interrupts the fade,
    it restores the volume and keeps playing. If a player ignores a pause request, the volume stays low.
 5. [MainViewModel.kt](app/src/main/kotlin/io/github/abhik9/zzztimer/ui/MainViewModel.kt) reads the posted timer on
@@ -128,8 +136,7 @@ and two clocks. Advance the elapsed clock to exercise a deadline and change the 
 a clock correction. Service ownership and audio cleanup have their own suites in the same directory.
 
 For bedtime changes, [BedtimeTest.kt](core/src/test/kotlin/io/github/abhik9/zzztimer/core/BedtimeTest.kt) covers a
-clock change in Nuuk that shifts a 23:30 bedtime into the next calendar day. For shake UI changes, open **Test the shake**,
-adjust the strength, then leave and reopen the app. The dialog should resume sampling with the saved strength.
+clock change in Nuuk that shifts a 23:30 bedtime into the next calendar day.
 
 ## Building
 
@@ -184,6 +191,19 @@ Run a focused test suite during development, then the same Gradle tasks as CI be
 Open `core/build/reports/tests/test/index.html` for individual test results. Kotlin and Android lint warnings fail
 the build. CI also runs ktlint, and the workflow checks run zizmor. See the [CI workflow](.github/workflows/ci.yml)
 for tool versions and commands, and the [release guide](RELEASING.md) for signing and publication.
+
+### Checking the timer on Android
+
+- Use a narrow screen and increase the system font size. Start a 24-hour timer, then replace it with **Set to**.
+  Check that the countdown fits on one line, **Stop** is readable and all theme and vibration options are reachable.
+- Stop the timer and tap **Test the timer end**. The ten-second countdown should come into view. With TalkBack,
+  focus the countdown to hear the time left. Start a timer from the tile while reading settings and check that
+  the app keeps your place.
+- Open **Test the shake**, adjust the strength, then leave and reopen the app. The dialog should resume sampling
+  with the saved strength. A device without an accelerometer should show an explanation and no live meter.
+- Enable **Shake to keep listening** with a one-minute warning. Start a two-minute timer and wait for the warning.
+  Extend it from the notification. Shaking now should leave the new deadline alone until its own warning.
+  Repeat with shake detection switched off after the warning. The countdown and fade should still work.
 
 ## Verifying a download
 
