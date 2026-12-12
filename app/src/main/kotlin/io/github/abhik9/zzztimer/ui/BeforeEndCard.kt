@@ -3,23 +3,16 @@ package io.github.abhik9.zzztimer.ui
 import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -87,21 +80,26 @@ private fun ShakeTestDialog(level: Int, onLevelChange: (Int) -> Unit, onDismiss:
             maximumFractionDigits = 1
         }
     }
-    val threshold = ShakeSetting.thresholdG(level)
+    val threshold = remember(numbers, level) { numbers.format(ShakeSetting.thresholdG(level)) }
+    val count = remember(detected) { NumberFormat.getIntegerInstance().format(detected) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.shake_test_title)) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(if (available) R.string.shake_test_description else R.string.shake_unavailable))
+                if (!available) {
+                    Text(stringResource(R.string.shake_unavailable))
+                    return@Column
+                }
+                Text(stringResource(R.string.shake_test_description))
                 LinearProgressIndicator(
                     progress = { (force / SHAKE_TEST_MAX_G).toFloat().coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text(stringResource(R.string.shake_test_force, numbers.format(force), numbers.format(threshold)))
+                Text(stringResource(R.string.shake_test_force, numbers.format(force), threshold))
                 if (detected > 0) {
                     Text(
-                        stringResource(R.string.shake_test_detected, NumberFormat.getIntegerInstance().format(detected)),
+                        stringResource(R.string.shake_test_detected, count),
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.titleMedium,
                     )
@@ -148,24 +146,13 @@ internal fun BeforeEndCard(
         },
         colors = settingsItemColors(),
     ) { Text(stringResource(R.string.vibration_title)) }
-    // Keep the action out of the selector's width. Scroll rather than split labels at large font sizes.
-    SingleChoiceSegmentedButtonRow(
-        Modifier
-            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .width(IntrinsicSize.Max)
-            .height(IntrinsicSize.Min),
-    ) {
-        WarningVibration.entries.forEachIndexed { index, option ->
-            SegmentedButton(
-                selected = vibration == option,
-                onClick = { actions.setWarningVibration(option) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = WarningVibration.entries.size),
-                label = { Text(stringResource(option.label()), maxLines = 1, softWrap = false) },
-            )
-        }
-    }
+    ChoiceRow(
+        options = WarningVibration.entries,
+        selected = vibration,
+        label = WarningVibration::label,
+        onSelect = actions::setWarningVibration,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+    )
     if (state.warns) {
         SettingsDivider()
         SliderItem(

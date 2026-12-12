@@ -3,7 +3,6 @@ package io.github.abhik9.zzztimer.ui
 import android.text.format.Formatter
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -11,9 +10,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -85,20 +81,13 @@ internal fun DurationsCard(state: MainUiState, onEdit: (DurationSetting) -> Unit
 internal fun AppearanceCard(state: MainUiState, actions: MainActions, modifier: Modifier = Modifier) = SettingsCard(modifier) {
     ListItem(
         supportingContent = {
-            SingleChoiceSegmentedButtonRow(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-            ) {
-                ThemeMode.entries.forEachIndexed { index, mode ->
-                    SegmentedButton(
-                        selected = state.settings.themeMode == mode,
-                        onClick = { actions.setThemeMode(mode) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = ThemeMode.entries.size),
-                        label = { Text(stringResource(mode.label)) },
-                    )
-                }
-            }
+            ChoiceRow(
+                options = ThemeMode.entries,
+                selected = state.settings.themeMode,
+                label = ThemeMode::label,
+                onSelect = actions::setThemeMode,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         },
         colors = settingsItemColors(),
     ) { Text(stringResource(R.string.theme_title)) }
@@ -118,6 +107,7 @@ internal fun TimerEndCard(
     state: MainUiState,
     actions: MainActions,
     onAllowMediaAccess: () -> Unit,
+    onTest: () -> Unit,
     modifier: Modifier = Modifier,
 ) = SettingsCard(modifier) {
     SliderItem(
@@ -143,7 +133,7 @@ internal fun TimerEndCard(
     ListItem(
         supportingContent = { Text(stringResource(if (idle) R.string.test_description else R.string.test_unavailable)) },
         colors = settingsItemColors(),
-        modifier = Modifier.clickable(enabled = idle, onClick = actions::testTimerEnd),
+        modifier = Modifier.clickable(enabled = idle, onClick = onTest),
     ) { Text(stringResource(R.string.test_title)) }
 }
 

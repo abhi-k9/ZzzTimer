@@ -5,11 +5,19 @@ import android.icu.util.Measure
 import android.icu.util.MeasureUnit
 import android.text.format.DateFormat
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -18,6 +26,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
@@ -88,18 +97,20 @@ internal fun WarningCard(@StringRes title: Int, @StringRes body: Int, onClick: (
  * A duration in whole minutes, localized by ICU, e.g. "1 hr, 30 min".
  */
 @Composable
-internal fun formatMinutes(minutes: Int): String = rememberDurationFormat().formatParts(minutes, MeasureUnit.HOUR, MeasureUnit.MINUTE)
+internal fun formatMinutes(minutes: Int): String = formatDuration(minutes, MeasureUnit.HOUR, MeasureUnit.MINUTE)
 
 /**
  * A duration in whole seconds, localized by ICU, e.g. "45 sec" or "1 min".
  */
 @Composable
-internal fun formatSeconds(seconds: Int): String = rememberDurationFormat().formatParts(seconds, MeasureUnit.MINUTE, MeasureUnit.SECOND)
+internal fun formatSeconds(seconds: Int): String = formatDuration(seconds, MeasureUnit.MINUTE, MeasureUnit.SECOND)
 
+/** Countdown ticks can reuse the same localized minute label until the next minute boundary. */
 @Composable
-private fun rememberDurationFormat(): MeasureFormat {
+private fun formatDuration(value: Int, large: MeasureUnit, small: MeasureUnit): String {
     val locale = LocalConfiguration.current.locales[0]
-    return remember(locale) { MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.SHORT) }
+    val format = remember(locale) { MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.SHORT) }
+    return remember(format, value, large, small) { format.formatParts(value, large, small) }
 }
 
 /** [value] [small] units, split into [large] units (worth 60 [small] units) and the rest, e.g. "1 hr, 30 min". */
@@ -110,6 +121,34 @@ private fun MeasureFormat.formatParts(value: Int, large: MeasureUnit, small: Mea
         whole == 0 -> format(Measure(rest, small))
         rest == 0 -> format(Measure(whole, large))
         else -> formatMeasures(Measure(whole, large), Measure(rest, small))
+    }
+}
+
+/** Wrap whole choices so the last option stays discoverable at large font sizes. Each label is a tap target. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun <T> ChoiceRow(
+    options: List<T>,
+    selected: T,
+    label: (T) -> Int,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) = FlowRow(
+    modifier = modifier.fillMaxWidth().selectableGroup(),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    options.forEach { option ->
+        val checked = selected == option
+        Row(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .selectable(selected = checked, role = Role.RadioButton, onClick = { onSelect(option) }),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            RadioButton(selected = checked, onClick = null)
+            Text(stringResource(label(option)), style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
 

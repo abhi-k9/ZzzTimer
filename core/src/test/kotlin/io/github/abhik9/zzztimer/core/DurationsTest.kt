@@ -34,6 +34,11 @@ class DurationsTest {
     fun `minutes of huge durations don't overflow`() = assertEquals(24 * 60, ceilMinutes(Long.MAX_VALUE.milliseconds))
 
     @ParameterizedTest
+    @CsvSource("-1, 0", "0, 0", "1, 1", "9999, 10", "59001, 60", "60000, 60")
+    fun `accessible countdown uses the same last second as the clock`(millis: Long, expected: Long) =
+        assertEquals(expected, countdownSeconds(millis.milliseconds))
+
+    @ParameterizedTest
     @CsvSource("0, 0:00", "1, 0:01", "59000, 0:59", "59001, 1:00", "1745000, 29:05", "3600000, 1:00:00", "7384000, 2:03:04", "-5000, 0:00")
     fun `countdown is rounded up to the second`(
         millis: Long,
