@@ -24,6 +24,15 @@ captures/
 *.jks
 *.keystore
 keystore.properties
+*.p12
+*.pfx
+*.key
+*.pem
+.env
+.env.*
+!.env.example
+zzztimer-diagnostics*.txt
+*.log
 
 # OS
 .DS_Store

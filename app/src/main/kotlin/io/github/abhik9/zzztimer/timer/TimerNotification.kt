@@ -18,6 +18,7 @@ import io.github.abhik9.zzztimer.R
 import io.github.abhik9.zzztimer.core.DurationSetting
 import io.github.abhik9.zzztimer.core.Timer
 import io.github.abhik9.zzztimer.core.TimerDisplay
+import io.github.abhik9.zzztimer.diagnostics.diagnostics
 import io.github.abhik9.zzztimer.settings.SettingsStore
 import io.github.abhik9.zzztimer.sleep.SleepService
 import io.github.abhik9.zzztimer.ui.MainActivity
@@ -67,10 +68,16 @@ internal class TimerNotification(
         return if (deadline > 0L) Timer(deadline = deadline, endsAt = notification.`when`) else null
     }
 
-    override fun show(timer: Timer, timeout: Duration) {
+    override fun show(timer: Timer, timeout: Duration): Boolean {
         val notification = build(timer, timeout)
-        manager.notify(ID, notification)
+        try {
+            manager.notify(ID, notification)
+        } catch (e: SecurityException) {
+            context.diagnostics.warn("notification: posting denied", e)
+            return false
+        }
         if (trigger.needsHeldService) SleepService.hold(context, ID, notification)
+        return true
     }
 
     // Cancelling from the app never sends the deleteIntent. At expiry the service takes over its foreground
@@ -81,6 +88,12 @@ internal class TimerNotification(
     }
 
     private fun build(timer: Timer, timeout: Duration): Notification {
+        fun action(action: String, title: String) = Notification.Action.Builder(
+            Icon.createWithResource(context, R.drawable.ic_tile),
+            title,
+            TimerActionReceiver.pendingIntent(context, action, timer.deadline),
+        ).build()
+
         val increment = settings.minutes(DurationSetting.INCREMENT)
         val decrement = settings.minutes(DurationSetting.DECREMENT)
         val canReduce = timeout > decrement.minutes
@@ -114,10 +127,4 @@ internal class TimerNotification(
             }
             .build()
     }
-
-    private fun action(action: String, title: String) = Notification.Action.Builder(
-        Icon.createWithResource(context, R.drawable.ic_tile),
-        title,
-        TimerActionReceiver.pendingIntent(context, action),
-    ).build()
 }

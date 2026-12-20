@@ -112,12 +112,7 @@ class SleepService : Service() {
                 .setAction(ACTION_HOLD)
                 .putExtra(EXTRA_NOTIFICATION_ID, id)
                 .putExtra(EXTRA_NOTIFICATION, notification)
-            try {
-                context.startForegroundService(intent)
-            } catch (e: IllegalStateException) {
-                // ForegroundServiceStartNotAllowedException.
-                context.diagnostics.warn("service: can't be held", e)
-            }
+            startForegroundCommand(context, intent)
         }
 
         /**
@@ -125,11 +120,17 @@ class SleepService : Service() {
          * playback going (see [ShakeAction]). Sent by the warning alarm, which may start a foreground service.
          */
         fun watch(context: Context, deadline: Long) {
+            startForegroundCommand(context, intent(context).setAction(ACTION_WATCH).putExtra(EXTRA_DEADLINE, deadline))
+        }
+
+        /** Losing permission or background eligibility must leave the already scheduled pause intact. */
+        private fun startForegroundCommand(context: Context, command: Intent) {
             try {
-                context.startForegroundService(intent(context).setAction(ACTION_WATCH).putExtra(EXTRA_DEADLINE, deadline))
+                context.startForegroundService(command)
             } catch (e: IllegalStateException) {
-                // ForegroundServiceStartNotAllowedException: the alarm wasn't exact.
-                context.diagnostics.warn("service: can't watch", e)
+                context.diagnostics.warn("service: background start denied for ${command.action}", e)
+            } catch (e: SecurityException) {
+                context.diagnostics.warn("service: permission denied for ${command.action}", e)
             }
         }
 
@@ -140,9 +141,11 @@ class SleepService : Service() {
         fun release(context: Context) {
             try {
                 context.startService(intent(context).setAction(ACTION_RELEASE))
-            } catch (e: IllegalStateException) {
+            } catch (_: IllegalStateException) {
                 // Refused from the background, when the service isn't running anyway: nothing to release.
-                context.diagnostics.record { "service: nothing to release ($e)" }
+                context.diagnostics.record { "service: nothing to release" }
+            } catch (e: SecurityException) {
+                context.diagnostics.warn("service: release denied", e)
             }
         }
     }
@@ -204,7 +207,7 @@ class SleepService : Service() {
         val deadline = intent.getLongExtra(EXTRA_DEADLINE, 0L)
         // Check ownership before foregrounding the held notification, which may still carry the previous deadline.
         val settings = SettingsStore.from(this)
-        val requested = settings.shakeEnabled && lifecycle.watched != deadline && sleepTimer().onWarning(deadline)
+        val requested = settings.shakeEnabled && lifecycle.watched != deadline && sleepTimer().isRunning(deadline)
         // Even a stale foreground command must satisfy Android's startForeground requirement.
         val (id, notification) = heldNotification ?: (NOTIFICATION_ID to watchNotification())
         val inForeground = enterForeground(id, notification, ForegroundMode.LONG)
@@ -272,7 +275,7 @@ class SleepService : Service() {
         // Check ownership before replacing the foreground notification. Changing its ID can itself remove the
         // running timer from NotificationManager, hiding the evidence that this delivery belongs to an older timer.
         val outcome = sleepTimer().onDeadline(deadline)
-        if (outcome == DeadlineOutcome.SUPERSEDED) {
+        if (outcome == DeadlineOutcome.IGNORED) {
             if (foreground) {
                 val held = heldNotification
                 if (held != null) {
@@ -316,7 +319,7 @@ class SleepService : Service() {
             fade = settings.fadeSeconds.seconds,
             log = diagnostics,
         ).run()
-        diagnostics.record { "sleep: $report" }
+        diagnostics.record { "sleep: paused=${report.paused}, rewind requested=${report.rewoundTo != null}" }
         if (deadline > 0 && deadline == settings.testDeadline) {
             settings.testDeadline = 0
             TestReportNotification.post(this@SleepService, report)

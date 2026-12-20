@@ -15,6 +15,7 @@ import io.github.abhik9.zzztimer.core.Requirement
 import io.github.abhik9.zzztimer.core.StartResult
 import io.github.abhik9.zzztimer.core.Timer
 import io.github.abhik9.zzztimer.core.TimerEndTest
+import io.github.abhik9.zzztimer.core.WarningSetting
 import io.github.abhik9.zzztimer.core.WarningVibration
 import io.github.abhik9.zzztimer.diagnostics.DiagnosticsReport
 import io.github.abhik9.zzztimer.diagnostics.diagnostics
@@ -67,7 +68,7 @@ data class MainUiState(
     val warningOnTime: Boolean = true,
 ) {
     /** Whether the user is warned that a timer ends soon. */
-    val warns: Boolean get() = settings.warningVibration != WarningVibration.OFF || settings.shakeEnabled
+    val warns: Boolean get() = WarningSetting.enabled(settings.warningVibration, settings.shakeEnabled)
 }
 
 /** Handles screen actions and combines Android state into snapshots that [MainActivity] collects while visible. */
@@ -207,10 +208,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application), M
     }
 
     override fun clearDiagnostics() {
-        viewModelScope.launch { diagnostics.clear() }
+        viewModelScope.launch {
+            if (!diagnostics.clear()) getApplication<Application>().toast(R.string.diagnostics_clear_failed)
+        }
     }
 
-    /** Writes the device details and the diagnostics log to [destination], a document picked by the user. */
+    /** Writes the diagnostics header and log to [destination], a document picked by the user. */
     fun exportDiagnostics(destination: Uri) {
         viewModelScope.launch {
             val app = getApplication<Application>()

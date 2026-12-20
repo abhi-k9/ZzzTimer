@@ -16,7 +16,7 @@ class FakeClock(var wall: Long = 1_000_000L, var elapsed: Long = 50_000L) : Devi
 }
 
 /** Stores the last posted timer. Call [hide] to simulate Android removing its notification before a callback arrives. */
-class FakeDisplay(var available: Boolean = true) : TimerDisplay {
+class FakeDisplay(var available: Boolean = true, var canPost: Boolean = true) : TimerDisplay {
     var shown: Timer? = null
     var timeout: Duration? = null
     var hides = 0
@@ -24,9 +24,11 @@ class FakeDisplay(var available: Boolean = true) : TimerDisplay {
     override fun isAvailable() = available
     override fun current() = shown
 
-    override fun show(timer: Timer, timeout: Duration) {
+    override fun show(timer: Timer, timeout: Duration): Boolean {
+        if (!canPost) return false
         shown = timer
         this.timeout = timeout
+        return true
     }
 
     override fun hide() {
@@ -117,11 +119,12 @@ class FakeMedia(
         return if (seekable) PlaybackPoint("episode", position) else null
     }
 
-    override fun seekTo(position: Duration) {
+    override fun seekTo(position: Duration): Boolean {
         advance()
         this.position = position
         seeks += position
         audio.events += "seek"
+        return true
     }
 
     override fun pause() {

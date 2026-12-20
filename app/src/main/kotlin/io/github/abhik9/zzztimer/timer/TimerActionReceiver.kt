@@ -31,18 +31,15 @@ class TimerActionReceiver : BroadcastReceiver() {
 
         private fun intent(context: Context, action: String) = Intent(context, TimerActionReceiver::class.java).setAction(action)
 
-        fun pendingIntent(context: Context, action: String): PendingIntent =
-            PendingIntent.getBroadcast(context, 0, intent(context, action), PendingIntent.FLAG_IMMUTABLE)
-
-        /**
-         * Give each notification its own removal intent. Extras alone do not distinguish pending intents.
-         */
-        fun dismissIntent(context: Context, deadline: Long): PendingIntent = PendingIntent.getBroadcast(
+        /** A delayed tap or dismissal must belong to its original timer. Extras alone do not distinguish pending intents. */
+        fun pendingIntent(context: Context, action: String, deadline: Long): PendingIntent = PendingIntent.getBroadcast(
             context,
             0,
-            intent(context, ACTION_DISMISSED).setData("zzztimer:deadline/$deadline".toUri()).putExtra(EXTRA_DEADLINE, deadline),
+            intent(context, action).setData("zzztimer:deadline/$deadline".toUri()).putExtra(EXTRA_DEADLINE, deadline),
             PendingIntent.FLAG_IMMUTABLE,
         )
+
+        fun dismissIntent(context: Context, deadline: Long) = pendingIntent(context, ACTION_DISMISSED, deadline)
 
         /** Sent by the [WarningAlarm]. Its stable identity lets the next warning replace it. */
         fun warningIntent(context: Context, deadline: Long): PendingIntent = PendingIntent.getBroadcast(
@@ -63,19 +60,21 @@ class TimerActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         context.diagnostics.record { "notification: ${intent.action}" }
         val timer = context.sleepTimer()
+        val deadline = intent.getLongExtra(EXTRA_DEADLINE, 0L)
+        // A dismissal arrives after Android removes the display. Only the exact alarm starts the fade in this mode.
+        if (intent.action == ACTION_DISMISSED) {
+            timer.onDeadline(deadline)
+            return
+        }
+        if (!timer.isRunning(deadline)) return
         when (intent.action) {
             ACTION_EXTEND -> context.reportBlocked(timer.extend())
             ACTION_REDUCE -> context.reportBlocked(timer.reduce())
             ACTION_STOP -> timer.stop()
-            // The sleep itself is triggered by the exact alarm: only dismissals matter here.
-            ACTION_DISMISSED -> timer.onDeadline(intent.getLongExtra(EXTRA_DEADLINE, 0L))
             ACTION_WARN -> {
-                val deadline = intent.getLongExtra(EXTRA_DEADLINE, 0L)
-                if (timer.onWarning(deadline)) {
-                    val settings = SettingsStore.from(context)
-                    context.vibrate(settings.warningVibration)
-                    if (settings.shakeEnabled) SleepService.watch(context, deadline)
-                }
+                val settings = SettingsStore.from(context)
+                context.vibrate(settings.warningVibration)
+                if (settings.shakeEnabled) SleepService.watch(context, deadline)
             }
         }
     }

@@ -38,9 +38,10 @@ class ShakeWatcher(
 
     override fun onSensorChanged(event: SensorEvent) {
         // Ignore a last sample queued for a previous timer or strength setting.
-        if (!listening) return
+        if (!listening || event.values.size < 3) return
         val (x, y, z) = event.values
         val force = ShakeDetector.gForce(x, y, z)
+        if (!force.isFinite()) return
         onForce?.invoke(force)
         // Sensor timestamps are in nanoseconds, on a monotonic timeline.
         if (detector.onSample(event.timestamp / 1_000_000, force)) onShake()

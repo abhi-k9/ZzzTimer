@@ -2,141 +2,93 @@
 
 [![CI](https://github.com/abhi-k9/ZzzTimer/actions/workflows/ci.yml/badge.svg)](https://github.com/abhi-k9/ZzzTimer/actions/workflows/ci.yml)
 
-ZzzTimer helps you fall asleep while listening to music or podcasts: when the timer ends, the media volume is gradually
-lowered, playback is paused, then the volume is restored.
+ZzzTimer is a sleep timer for Android 8.0 and later. Start a timer while listening to music or a podcast.
+When time runs out, ZzzTimer gradually lowers the volume, pauses playback and restores the volume after the player stops.
 
-Download it from the [latest release](https://github.com/abhi-k9/ZzzTimer/releases/latest) (see
-[verifying a download](#verifying-a-download)). It is a rewrite of [Sleep Timer](https://github.com/SimonMarquis/SleepTimer)
-by Simon Marquis, see [NOTICE](NOTICE).
-
-New to the codebase? [Build and run the debug app](#building), then [follow a timer through the code](#follow-a-timer-through-the-code).
+[Download the latest release](https://github.com/abhi-k9/ZzzTimer/releases/latest) · [Verify the APK](#verifying-a-download) ·
+[Build from source](#building) · [Follow a timer through the code](#follow-a-timer-through-the-code)
 
 ## Usage
 
-- **Quick Settings tile**: tap to start a timer of the default duration, tap again to stop it.
-- **Home screen widget**: the same as the tile, and shows until when the timer runs. 1×1 by default, resizable.
-- **Notification**: extend, reduce or stop the timer. Dismissing it (possible since Android 14) stops the timer.
-- **App** (launcher, notification tap, or long press on the tile): pick a preset or enter hours and minutes
-  for a timer of up to 24 hours. **Set to** replaces the running timer. The editor keeps your draft across rotation.
-  Starting, replacing or testing a timer in the app brings the countdown into view. A screen reader gives the
-  time left in seconds during the final minute.
+- **App** — Choose a preset or enter up to 24 hours. **Set to** replaces a running timer.
+  The editor keeps your draft across rotation. Tap the notification or long-press the tile to reopen the app.
+- **Quick Settings tile and home screen widget** — Tap to start the default timer (initially 30 minutes).
+  Tap again to stop. Resize the widget to see the end time.
+- **Notification** — Extend, reduce or stop the timer. Dismissing the notification early cancels it
+  on devices that allow dismissal.
+- **Warning** — Choose a vibration strength, or turn vibration off. When vibration or shake detection is on,
+  choose a lead time of 1–10 minutes. Only timers longer than that lead get a warning.
+- **Shake to keep listening** — From the warning through the fade, a shake adds the configured extension
+  or interrupts the fade and starts another timer. **Test the shake** helps you choose a strength.
+  The test stops sampling when you leave the app. The real warning can listen with the screen locked.
+- **Fade out** — Choose up to a minute (30 seconds by default) or turn it off for an immediate pause.
+  If the player ignores the pause, the volume stays low.
+- **Rewind to where the fade started** — Enable **Notification access** to let ZzzTimer find and pause a
+  local player and request a rewind on seekable media. It does not read notification content.
+  For a sideloaded APK, you may need to allow restricted settings in the app info menu (⋮) first.
+- **Bedtime** — Optionally check for playback about every five minutes for three hours from your local bedtime
+  (initially 23:00). If music is playing and no timer is running, the default timer starts. A skipped bedtime
+  moves forward by the clock change. The window still lasts three elapsed hours.
 
-**Before the timer ends**:
-- **Vibrate**: a small vibration warns that the fade starts soon (light by default, up to strong, or off), 1 to 10
-  minutes before (1 by default). The **Test** button vibrates right away.
-- **Shake to keep listening** (optional): from the warning until the end of the fade, shaking the phone extends the
-  timer by the `+` step, or stops the fade: playback goes on at its volume, with a new timer. The shake strength has five
-  levels. **Test the shake** shows how hard you shake against the selected threshold. The test pauses when you leave
-  the app. A running timer can still listen for shakes after its warning, including while the screen is locked.
-  You can change the strength while it listens. Turning the feature off or changing the timer deadline ends
-  that listening session.
-
-The warning lead time appears when vibration or shake detection is on. Adjusting a slider saves its value when you release it.
-The timer must run longer than the lead time to get a warning. For example, a two-minute timer with a one-minute
-lead gives you a minute to shake the phone before the fade. A one-minute timer with the same lead skips the warning.
-
-**When the timer ends**:
-- **Fade out**: how long the volume takes to go down, whatever the volume: 30 seconds by default, up to a minute, or off
-  to pause right away. The steps get longer as it gets quiet.
-- **Test the timer end**: play something and start a 10 second timer (the screen can be locked): ZzzTimer then reports
-  whether it could lower the volume, pause and rewind.
-
-**Bedtime** (optional): from bedtime (23:00 by default) and for 3 hours, playing something without a timer starts one of
-the default duration. Bedtime follows local time. If the clocks skip the selected time, that night's start moves forward
-by the length of the clock change. The listening window lasts three elapsed hours.
-
-**Rewind to where the fade started** (optional): once paused, playback goes back to where the volume started to fade,
-plus 5% of the fade, and at most the fade played at 3× speed. It needs *Notification access*, only to find the playing
-media: ZzzTimer never reads notifications. If the APK was installed from a browser or a file manager, Android may first
-ask to allow *restricted settings*, from ZzzTimer's App info menu (⋮). With it, ZzzTimer also pauses the playing app
-directly, rather than the app that played last.
-
-If Android restricts ZzzTimer in the background (battery usage *Restricted*, Samsung's *Deep sleeping apps*), the app
-warns that the timer may not pause playback. On Samsung phones, also keep ZzzTimer out of *Sleeping apps*.
+Allow notifications. On Android 17 and later, also allow **Alarms & reminders**. Android can prevent a fade
+when automation or bedtime starts a timer in the background. Playback can still pause. Adjusting the timer
+from the notification lets the app request foreground access again. If playback continues past the deadline,
+check battery restrictions, including Samsung's sleeping and deep sleeping apps lists.
 
 ## Automation
 
-Tools like [Tasker](https://tasker.joaoapps.com/) or `adb` can control the timer with explicit broadcasts to
-`io.github.abhik9.zzztimer/.automation.AutomationReceiver`. For debug builds, use
-`io.github.abhik9.zzztimer.debug/io.github.abhik9.zzztimer.automation.AutomationReceiver`. The action strings are the same in both builds.
-This can be turned off in the app settings.
+Any installed app can send explicit broadcasts while **Allow other apps to control the timer** is on
+(the default). Turn it off if you do not use tools like Tasker or `adb`.
 
-| Action (`io.github.abhik9.zzztimer.action.…`) | Effect                                                              |
-|-----------------------------------------------|---------------------------------------------------------------------|
-| `START`                                       | Starts a timer of `duration` seconds, or of the default duration    |
-| `UPDATE`                                      | Adds `duration` seconds (can be negative) to the running timer      |
-| `INCREMENT` / `DECREMENT`                     | Extends / reduces the running timer by the configured step          |
-| `TOGGLE`                                      | Starts the default timer, or stops the running one                  |
-| `STOP`                                        | Stops the running timer                                             |
+| Action after `io.github.abhik9.zzztimer.action.` | Effect |
+| --- | --- |
+| `START` | Start or replace a timer. Missing or zero duration uses the default. A negative value stops it. |
+| `UPDATE` | Add signed seconds to the running timer. A resulting duration of zero or less stops it. |
+| `INCREMENT` / `DECREMENT` | Use the configured steps. A reduction that would end the timer is ignored. |
+| `TOGGLE` | Start the default timer or stop the running timer. |
+| `STOP` | Stop the timer. |
 
-`duration` is a `long` or `int` extra, capped to 24 hours:
+`START` and `UPDATE` accept a `duration` extra in seconds as a `long` or `int`, clamped to ±24 hours.
+Other types invalidate the request. To start a ten-minute timer in the release app, run
 
-```bash
+```sh
 adb shell am broadcast -n io.github.abhik9.zzztimer/.automation.AutomationReceiver \
   -a io.github.abhik9.zzztimer.action.START --el duration 600
 ```
 
+For debug builds, change the component after `-n` to
+`io.github.abhik9.zzztimer.debug/io.github.abhik9.zzztimer.automation.AutomationReceiver`.
+Keep the same action.
+
 ## Diagnostics
 
-To investigate an issue, turn on **Record diagnostics** in the app settings, reproduce it, then **Export log** to a file.
-The log records what the timer does and why (timer operations, alarms, deadlines, the warning, shakes, bedtime, the
-fade out and its report, the sleep service, automation, permissions, crashes), and the export starts with a snapshot of
-the app and device state. It is off by
-default, capped at about 512 KB, and never leaves the device unless exported (see the [privacy policy](PRIVACY.md)).
+Turn on **Record diagnostics**, reproduce the issue and use **Export log**. Turn recording off when done.
+Review the export before sharing it, especially after upgrading. **Clear log** removes the in-app copy.
+The [privacy policy](PRIVACY.md) describes what is recorded and what the export adds.
 
-## How it works
+## Follow a timer through the code
 
-- The ongoing notification is the timer's source of truth: the timer exists only while it is posted, and the system
-  removes it at the deadline ([`setTimeoutAfter`](https://developer.android.com/reference/android/app/Notification.Builder#setTimeoutAfter(long))).
-  Nothing about it is persisted, so there is nothing to clean up after a reboot.
-- The deadline is tracked on the monotonic `elapsedRealtime` clock: changing the time or time zone doesn't affect it.
-- When the timer ends, a service fades out and pauses playback (the system may stop it about a minute later, hence the
-  maximum fade). Up to Android 16, the notification
-  [`deleteIntent`](https://developer.android.com/reference/android/app/Notification.Builder#setDeleteIntent(android.app.PendingIntent))
-  starts it. Since Android 17, [background audio hardening](https://developer.android.com/about/versions/17/changes/bg-audio)
-  requires a foreground service, which an exact alarm starts instead (hence the *Alarms & reminders* permission). Only a
-  service started while you use ZzzTimer (app, tile, widget or notification) may lower the volume, so it is started with
-  the timer, and kept running with its notification until it ends. Timers started in the background (automation,
-  bedtime) pause without fading, unless extended or reduced from the notification.
-- The warning before the end is another alarm, exact when allowed. When shaking is on, it also starts the sleep service,
-  which watches the accelerometer in the foreground until the sleep is done.
-- Bedtime is an alarm checking about every 5 minutes during the window whether media plays, scheduled again after a
-  reboot, an update, or a time or time zone change.
-- A signal received well before the deadline means the notification was dismissed: the timer is cancelled instead.
-- To rewind, the service reads the position of the playing [media session](https://developer.android.com/reference/android/media/session/MediaController)
-  when the fade starts and when it ends, then seeks back. Positions are in media time, so the playback speed is
-  accounted for. Players that can't seek (e.g. live streams) are only paused. The Notification access listener is only
-  there to be enabled: it unbinds itself right away, and never receives notifications.
-
-### Follow a timer through the code
-
-1. Start in [ZzzTimerApp.kt](app/src/main/kotlin/io/github/abhik9/zzztimer/ZzzTimerApp.kt).
-   The `Context.sleepTimer()` factory gives every entry point the same Android adapters. Receivers and the activity
-   call timer operations on the main thread so starts, stops and adjustments run in order.
-2. [SleepTimer.kt](core/src/main/kotlin/io/github/abhik9/zzztimer/core/SleepTimer.kt) checks permissions, arms the
-   trigger, posts the notification and sends the resulting timer to the screen, tile and widgets. A settings refresh
-   preserves the monotonic deadline. When a callback arrives, the deadline identifies which timer it belongs to.
-3. [AndroidSleepTrigger.kt](app/src/main/kotlin/io/github/abhik9/zzztimer/timer/AndroidSleepTrigger.kt) selects
-   the notification timeout or exact alarm for the device. The service checks for a replacement timer **before**
-   changing its foreground notification. Changing that notification can remove the running timer from Android's
-   active notification list.
-4. [SleepService.kt](app/src/main/kotlin/io/github/abhik9/zzztimer/sleep/SleepService.kt) owns the foreground
-   notification and shake sensor. [ServiceLifecycle](core/src/main/kotlin/io/github/abhik9/zzztimer/core/ServiceLifecycle.kt)
-   tracks the timer hold, shake watch and active fades by deadline. A new deadline cancels the old watch.
-   A cleared notification can mean the fade just started, so the watch stays active until the matching fade finishes.
-   `SleepRoutine` runs the fade, pause and optional rewind on a worker dispatcher. If a shake interrupts the fade,
-   it restores the volume and keeps playing. If a player ignores a pause request, the volume stays low.
-5. [MainViewModel.kt](app/src/main/kotlin/io/github/abhik9/zzztimer/ui/MainViewModel.kt) reads the posted timer on
-   subscription and on return to the activity. While the screen is open it receives changes from timer operations,
-   preferences and the diagnostics writer. Only the visible countdown needs a one-second tick.
-
-Start with the JVM tests when changing timer rules.
-[SleepTimerTest.kt](core/src/test/kotlin/io/github/abhik9/zzztimer/core/SleepTimerTest.kt) uses a fake display, trigger
-and two clocks. Advance the elapsed clock to exercise a deadline and change the wall clock independently to exercise
-a clock correction. Service ownership and audio cleanup have their own suites in the same directory.
-
-For bedtime changes, [BedtimeTest.kt](core/src/test/kotlin/io/github/abhik9/zzztimer/core/BedtimeTest.kt) covers a
-clock change in Nuuk that shifts a 23:30 bedtime into the next calendar day.
+1. [ZzzTimerApp](app/src/main/kotlin/io/github/abhik9/zzztimer/ZzzTimerApp.kt) wires the Android adapters
+   into one timer API. Entry points run timer commands on the main thread to keep changes in order.
+2. [SleepTimer](core/src/main/kotlin/io/github/abhik9/zzztimer/core/SleepTimer.kt) checks permissions,
+   arms the trigger and posts the notification. That notification holds the timer across process restarts.
+   It disappears on reboot. The deadline uses elapsed time since boot, so clock corrections cannot move it.
+   Callbacks use the deadline to identify the timer they belong to.
+3. [AndroidSleepTrigger](app/src/main/kotlin/io/github/abhik9/zzztimer/timer/AndroidSleepTrigger.kt)
+   uses notification timeout through Android 16. Android 17's
+   [background audio restrictions](https://developer.android.com/about/versions/17/changes/bg-audio)
+   require an exact alarm and a foreground service for the fade. Optional warning and bedtime alarms can
+   fall back to inexact scheduling.
+4. [SleepService](app/src/main/kotlin/io/github/abhik9/zzztimer/sleep/SleepService.kt) checks the deadline
+   **before** replacing its foreground notification, which can remove the running timer.
+   [ServiceLifecycle](core/src/main/kotlin/io/github/abhik9/zzztimer/core/ServiceLifecycle.kt) tracks the
+   held notification, shake watch and active fades. The watch can outlive the notification during a fade.
+5. [SleepRoutine](core/src/main/kotlin/io/github/abhik9/zzztimer/core/SleepRoutine.kt) runs on a worker.
+   It compares media positions across the fade to account for playback speed. The rewind includes a 5% margin
+   and is capped at three times the configured fade. It skips a changed media item or a player without seeking.
+6. [MainViewModel](app/src/main/kotlin/io/github/abhik9/zzztimer/ui/MainViewModel.kt) rereads the
+   notification on return, then combines timer changes, settings, permissions and diagnostic log size.
+   Only the visible countdown needs a one-second tick.
 
 ## Building
 
@@ -151,10 +103,10 @@ clock change in Nuuk that shifts a 23:30 bedtime into the next calendar day.
    select the same JDK under **Settings → Build Tools → Gradle → Gradle JDK**.
 3. In the Android SDK Manager, install **Android SDK Platform 37.1** and **Android SDK Platform-Tools**. Set
    `ANDROID_HOME` to the SDK directory or put `sdk.dir=/absolute/path/to/sdk` in a local `local.properties` file.
-4. Run the JVM tests and build the debug APK with the checked-in wrapper. On Windows, use `gradlew.bat` for these commands.
+4. Run the core and Android host tests and build the debug APK with the checked-in wrapper. On Windows, use `gradlew.bat` for these commands.
 
    ```sh
-   ./gradlew :core:test :app:assembleDebug
+   ./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug
    ```
 
 The APK is at `app/build/outputs/apk/debug/app-debug.apk`. To try it, start an Android 8.0 (API 26) or newer emulator,
@@ -188,8 +140,12 @@ Run a focused test suite during development, then the same Gradle tasks as CI be
 ./gradlew assembleDebug assembleRelease test lint
 ```
 
-Open `core/build/reports/tests/test/index.html` for individual test results. Kotlin and Android lint warnings fail
-the build. CI also runs ktlint, and the workflow checks run zizmor. See the [CI workflow](.github/workflows/ci.yml)
+The core tests use fake clocks, triggers and audio. Advance the elapsed clock independently of the wall clock
+to test a deadline across a clock correction. The [Android integration tests](app/src/test/kotlin/io/github/abhik9/zzztimer/TimerIntegrationTest.kt)
+run on Robolectric (API 35 and 37). The first run downloads both Android runtimes from Maven Central.
+Open `core/build/reports/tests/test/index.html` and `app/build/reports/tests/testDebugUnitTest/index.html`
+for details. Kotlin and Android lint warnings fail the build.
+CI also runs ktlint, and the workflow checks run zizmor. See the [CI workflow](.github/workflows/ci.yml)
 for tool versions and commands, and the [release guide](RELEASING.md) for signing and publication.
 
 ### Checking the timer on Android
@@ -207,11 +163,16 @@ for tool versions and commands, and the [release guide](RELEASING.md) for signin
 
 ## Verifying a download
 
-- Signing certificate (SHA-256), checked by `apksigner verify --print-certs`, AppVerifier or Obtainium:
-  `95:E5:0C:F0:03:27:57:2F:5E:89:C2:25:AF:ED:42:FF:1A:06:3E:F1:2E:3E:ED:07:5F:F3:AB:4B:67:9C:F0:08`
-- Build provenance: `gh attestation verify ZzzTimer-vX.Y.Z.apk --repo abhi-k9/ZzzTimer`
-- Checksum: `sha256sum --check ZzzTimer-vX.Y.Z.apk.sha256`
+Compare the SHA-256 signing certificate shown by `apksigner verify --print-certs`, AppVerifier or Obtainium with
+`95:E5:0C:F0:03:27:57:2F:5E:89:C2:25:AF:ED:42:FF:1A:06:3E:F1:2E:3E:ED:07:5F:F3:AB:4B:67:9C:F0:08`.
+Substitute the release version for `X.Y.Z` and download both files to the same directory.
+
+```sh
+sha256sum --check ZzzTimer-vX.Y.Z.apk.sha256
+gh attestation verify ZzzTimer-vX.Y.Z.apk --repo abhi-k9/ZzzTimer
+```
 
 ## License
 
-[Apache License 2.0](LICENSE). No Internet permission, no data collected: see the [privacy policy](PRIVACY.md).
+ZzzTimer is a rewrite of [Sleep Timer](https://github.com/SimonMarquis/SleepTimer) by Simon Marquis.
+See the [Apache License 2.0](LICENSE) and [NOTICE](NOTICE).

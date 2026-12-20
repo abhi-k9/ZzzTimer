@@ -46,21 +46,19 @@ class DurationsTest {
     ) = assertEquals(expected, formatCountdown(millis.milliseconds))
 
     @Test
+    fun `a warning is needed for either vibration or shake detection`() {
+        assertEquals(false, WarningSetting.enabled(WarningVibration.OFF, shakeEnabled = false))
+        assertEquals(true, WarningSetting.enabled(WarningVibration.OFF, shakeEnabled = true))
+        assertEquals(true, WarningSetting.enabled(WarningVibration.LIGHT, shakeEnabled = false))
+        assertEquals(true, WarningSetting.enabled(WarningVibration.STRONG, shakeEnabled = true))
+    }
+
+    @Test
     fun `settings are sanitized`() {
         assertEquals(1, DurationSetting.INCREMENT.sanitize(0))
         assertEquals(120, DurationSetting.INCREMENT.sanitize(Int.MAX_VALUE))
         assertEquals(TimerSettings(30.minutes, 10.minutes, 10.minutes), TimerSettings.DEFAULT)
-        assertEquals(
-            TimerSettings(12.hours, 1.minutes, 1.minutes),
-            TimerSettings.ofMinutes {
-                if (it ==
-                    DurationSetting.INITIAL
-                ) {
-                    10_000
-                } else {
-                    -1
-                }
-            },
-        )
+        val limits = TimerSettings.ofMinutes { if (it == DurationSetting.INITIAL) 10_000 else -1 }
+        assertEquals(TimerSettings(12.hours, 1.minutes, 1.minutes), limits)
     }
 }

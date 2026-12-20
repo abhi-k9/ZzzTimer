@@ -3,8 +3,9 @@ package io.github.abhik9.zzztimer.diagnostics
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import io.github.abhik9.zzztimer.ZzzTimerApp
 import io.github.abhik9.zzztimer.core.EventLog
-import io.github.abhik9.zzztimer.settings.SettingsStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -15,8 +16,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
-import java.time.OffsetDateTime
-import java.time.temporal.ChronoUnit
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.Executors
 
 /**
@@ -26,22 +27,11 @@ import java.util.concurrent.Executors
  * - Bounded: rotated into a single previous file once it reaches [MAX_FILE_BYTES].
  * - Cheap when disabled: messages are not even built.
  */
-class DiagnosticsLog private constructor(private val dir: File, private val isEnabled: () -> Boolean) : EventLog {
+class DiagnosticsLog internal constructor(private val dir: File, private val isEnabled: () -> Boolean) : EventLog {
 
     companion object {
         private const val TAG = "ZzzTimer"
         private const val MAX_FILE_BYTES = 256 * 1024L
-
-        @Volatile
-        private var instance: DiagnosticsLog? = null
-
-        /** Process-wide instance: every component of the app appends to the same log. */
-        fun get(context: Context): DiagnosticsLog = instance ?: synchronized(this) {
-            instance ?: context.applicationContext.let { app ->
-                val settings = SettingsStore.from(app)
-                DiagnosticsLog(File(app.noBackupFilesDir, "diagnostics")) { settings.diagnosticsEnabled }
-            }.also { instance = it }
-        }
     }
 
     private val current = File(dir, "diagnostics.log")
@@ -67,10 +57,11 @@ class DiagnosticsLog private constructor(private val dir: File, private val isEn
         writer.execute { append(line) }
     }
 
-    /** Reports a problem to Logcat, and records it when diagnostics are enabled. */
+    /** Exception messages from players and document providers may contain media names or file paths. */
     fun warn(message: String, error: Throwable? = null) {
-        Log.w(TAG, message, error)
-        record { if (error == null) message else "$message: $error" }
+        val detail = if (error == null) message else "$message (${error.javaClass.simpleName})"
+        Log.w(TAG, detail)
+        record { detail }
     }
 
     /** Records synchronously, e.g. right before the process dies after a crash. */
@@ -79,22 +70,29 @@ class DiagnosticsLog private constructor(private val dir: File, private val isEn
         append(line(message))
     }
 
-    /** Writes [header] then the whole log, oldest entries first. */
+    /** Snapshot in queue order. A slow document provider must never hold the log lock or block crash recording. */
     @Throws(IOException::class)
-    suspend fun export(output: OutputStream, header: String) = withContext(writerDispatcher) {
-        synchronized(lock) {
+    suspend fun export(output: OutputStream, header: String) {
+        val files = withContext(writerDispatcher) {
+            synchronized(lock) {
+                listOf(previous, current).filter(File::isFile).map(File::readBytes)
+            }
+        }
+        withContext(Dispatchers.IO) {
             output.write("$header\n--- Log ---\n".toByteArray())
-            for (file in listOf(previous, current)) if (file.isFile) file.inputStream().use { it.copyTo(output) }
+            files.forEach(output::write)
             output.flush()
         }
     }
 
     /** Queue deletion behind earlier appends so a pending write cannot bring cleared entries back. */
-    suspend fun clear() = withContext(writerDispatcher) {
+    suspend fun clear(): Boolean = withContext(writerDispatcher) {
         synchronized(lock) {
-            previous.delete()
-            current.delete()
+            // Attempt both files even if one cannot be removed. An absent file is already clear.
+            val clearedPrevious = previous.delete() || !previous.exists()
+            val clearedCurrent = current.delete() || !current.exists()
             changes.tryEmit(Unit)
+            clearedPrevious && clearedCurrent
         }
     }
 
@@ -102,11 +100,11 @@ class DiagnosticsLog private constructor(private val dir: File, private val isEn
         val text = try {
             message()
         } catch (e: RuntimeException) {
-            "<message failed: $e>"
+            "<message failed: ${e.javaClass.simpleName}>"
         }
-        // Wall clock for humans, elapsedRealtime to compare with timer deadlines.
-        val now = OffsetDateTime.now().truncatedTo(ChronoUnit.MILLIS)
-        return "$now [${SystemClock.elapsedRealtime()}] [${Thread.currentThread().name}] $text"
+        // Use the same clock as timer deadlines. Keep each event on one bounded line.
+        val summary = text.take(1024).replace('\n', ' ').replace('\r', ' ')
+        return "[${SystemClock.elapsedRealtime()}] $summary"
     }
 
     private fun append(line: String) {
@@ -114,17 +112,17 @@ class DiagnosticsLog private constructor(private val dir: File, private val isEn
             try {
                 dir.mkdirs()
                 if (current.length() >= MAX_FILE_BYTES) {
-                    previous.delete()
-                    current.renameTo(previous)
+                    // A failed rotation must stop this append, otherwise the file can grow without limit.
+                    Files.move(current.toPath(), previous.toPath(), StandardCopyOption.REPLACE_EXISTING)
                 }
                 current.appendText(line + "\n")
                 changes.tryEmit(Unit)
             } catch (e: IOException) {
-                Log.w(TAG, "Diagnostics not recorded", e)
+                Log.w(TAG, "Diagnostics not recorded (${e.javaClass.simpleName})")
             }
         }
     }
 }
 
 /** The diagnostics log of this app. */
-val Context.diagnostics: DiagnosticsLog get() = DiagnosticsLog.get(this)
+val Context.diagnostics: DiagnosticsLog get() = (applicationContext as ZzzTimerApp).diagnosticsLog

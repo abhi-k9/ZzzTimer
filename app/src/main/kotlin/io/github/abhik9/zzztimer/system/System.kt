@@ -2,6 +2,7 @@ package io.github.abhik9.zzztimer.system
 
 import android.app.ActivityManager
 import android.app.AlarmManager
+import android.app.PendingIntent
 import android.app.usage.UsageStatsManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -49,7 +50,27 @@ fun Context.mediaAccessSettingsIntents(): Array<Intent> {
 /** Whether exact alarms may be scheduled: since Android 12, only with the Alarms & reminders permission. */
 fun Context.exactAlarmsAllowed(): Boolean = SDK_INT < S || getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
-/** App info, also a last resort: OEM builds may lack, or restrict, specific settings screens. */
+/**
+ * Bedtime and the pre-fade warning may run late if exact access is unavailable or revoked mid-call.
+ * The Android 17 playback deadline has stricter requirements and uses its own exact trigger.
+ */
+internal fun Context.scheduleReminder(type: Int, atMillis: Long, operation: PendingIntent) {
+    val alarms = getSystemService(AlarmManager::class.java)
+    if (exactAlarmsAllowed()) {
+        try {
+            alarms.setExactAndAllowWhileIdle(type, atMillis, operation)
+            return
+        } catch (e: SecurityException) {
+            diagnostics.warn("reminder: exact alarm denied", e)
+        }
+    }
+    try {
+        alarms.setAndAllowWhileIdle(type, atMillis, operation)
+    } catch (e: SecurityException) {
+        diagnostics.warn("reminder: alarm denied", e)
+    }
+}
+
 fun Context.appDetailsIntent(): Intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())
 
 /**
@@ -61,9 +82,9 @@ fun Context.startSettings(vararg intents: Intent, start: (Intent) -> Unit = { st
             start(intent)
             return
         } catch (e: ActivityNotFoundException) {
-            diagnostics.warn("settings: no activity for $intent", e)
+            diagnostics.warn("settings: no activity for ${intent.action}", e)
         } catch (e: SecurityException) {
-            diagnostics.warn("settings: not allowed to start $intent", e)
+            diagnostics.warn("settings: not allowed to start ${intent.action}", e)
         }
     }
 }

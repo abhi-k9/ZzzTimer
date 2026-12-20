@@ -1,16 +1,16 @@
-ZzzTimer helps you fall asleep while listening to music or podcasts. When the timer ends, the volume is gradually lowered, playback is paused, then the volume is restored.
+ZzzTimer helps you fall asleep while listening to music or podcasts. When the timer ends, ZzzTimer can lower the volume gradually, pause playback and restore the volume.
 
 <ul>
 <li>Start the default timer from a Quick Settings tile or a home screen widget, or any duration from the app.</li>
-<li>Extend, reduce or stop it from its notification, shown as a Live Update on Android 16 and later.</li>
+<li>Extend, reduce or stop it from its notification, available as a Live Update on supported devices from Android 16 QPR2.</li>
 <li>Dismissing the notification cancels the timer.</li>
 <li>A small vibration warns before the end, and you can optionally shake the phone to keep listening.</li>
 <li>Optionally rewinds playback to where the volume started to fade, so you pick up where you left off.</li>
 <li>Optionally starts a timer at bedtime, when something plays.</li>
-<li>Test the timer end from the settings: ZzzTimer reports what it could do.</li>
+<li>Test the timer end and see the results in a notification.</li>
 <li>Configurable default duration and steps, fade out duration, light and dark themes, Material You colors.</li>
-<li>Automation with Tasker or adb, which can be turned off.</li>
+<li>Allow local apps such as Tasker to control the timer, or disable automation in settings.</li>
 <li>Optional diagnostics log, which only leaves your device if you export it.</li>
 </ul>
 
-No Internet permission, no ads, no tracking: nothing ever leaves your device.
+No Internet permission, ads or tracking. You choose where to save exported logs.

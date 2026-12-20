@@ -15,8 +15,8 @@ interface TimerDisplay {
     /** @return the displayed timer, or `null` when there is none. */
     fun current(): Timer?
 
-    /** Displays [timer], replacing the current one. The display must remove itself after [timeout]. */
-    fun show(timer: Timer, timeout: Duration)
+    /** Replace the display until [timeout]. Return false if permission was lost after the availability check. */
+    fun show(timer: Timer, timeout: Duration): Boolean
 
     /** Removes the displayed timer, if any, and what it holds. This must not trigger the sleep. */
     fun hide()
@@ -64,7 +64,7 @@ interface MediaAudio {
 }
 
 /** Where a player is in what it plays. */
-data class PlaybackPoint(
+class PlaybackPoint(
     /** What is playing (e.g. a track or an episode), `null` when the player doesn't say. */
     val item: String?,
     /** Position in [item], in media time: 10 seconds at 2× speed move it by 20 seconds. */
@@ -78,7 +78,8 @@ interface PlayingMedia {
     /** Where the player is now, `null` when it can't tell or can't seek, e.g. a live stream. */
     fun current(): PlaybackPoint?
 
-    fun seekTo(position: Duration)
+    /** True when the seek request was sent. The player may still ignore it. */
+    fun seekTo(position: Duration): Boolean
 
     /**
      * Asks this player to pause. More reliable than [MediaAudio.pause], whose pause button reaches the player that

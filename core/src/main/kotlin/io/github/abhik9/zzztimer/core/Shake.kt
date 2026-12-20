@@ -43,7 +43,7 @@ class ShakeDetector(
      * @return whether this sample completes a shake. Detection then starts over.
      */
     fun onSample(timeMillis: Long, forceG: Double): Boolean {
-        if (forceG < thresholdG) return false
+        if (!forceG.isFinite() || forceG < thresholdG) return false
         val last = peakTimes.lastOrNull()
         if (last != null && timeMillis - last < minGapMillis) return false
         peakTimes.addLast(timeMillis)

@@ -8,6 +8,7 @@ import io.github.abhik9.zzztimer.control.requestControlsUpdate
 import io.github.abhik9.zzztimer.core.DeviceClock
 import io.github.abhik9.zzztimer.core.SleepTimer
 import io.github.abhik9.zzztimer.core.Timer
+import io.github.abhik9.zzztimer.diagnostics.DiagnosticsLog
 import io.github.abhik9.zzztimer.diagnostics.diagnostics
 import io.github.abhik9.zzztimer.settings.SettingsStore
 import io.github.abhik9.zzztimer.timer.AndroidSleepTrigger
@@ -53,6 +54,12 @@ fun Context.sleepTimer(): SleepTimer {
 /** Prepares the channel and bedtime alarm even when a receiver starts the process before the activity opens. */
 class ZzzTimerApp : Application() {
 
+    /** Share one ordered writer across all entry points, scoped to this application's files and settings. */
+    internal val diagnosticsLog by lazy {
+        val settings = SettingsStore.from(this)
+        DiagnosticsLog(noBackupFilesDir.resolve("diagnostics")) { settings.diagnosticsEnabled }
+    }
+
     override fun onCreate() {
         super.onCreate()
         recordCrashes()
@@ -66,9 +73,12 @@ class ZzzTimerApp : Application() {
         val log = diagnostics
         val default = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            // Never let diagnostics get in the way of the regular crash handling.
-            runCatching { log.recordNow { "crash in ${thread.name}: ${error.stackTraceToString()}" } }
-            default?.uncaughtException(thread, error)
+            try {
+                log.recordNow { "crash: ${error.javaClass.name}" }
+            } finally {
+                // The original exception must reach Android even when diagnostics fail.
+                default?.uncaughtException(thread, error)
+            }
         }
     }
 }

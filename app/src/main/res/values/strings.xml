@@ -82,7 +82,7 @@
     <string name="rewind_description">Once paused, playback goes back to where the volume started to fade. Needs Notification access, only to find the playing media: ZzzTimer doesn’t read your notifications. If Android says it’s restricted, first allow restricted settings from ZzzTimer’s app info menu (⋮).</string>
 
     <string name="test_title">Test the timer end</string>
-    <string name="test_description">Play something, then start a 10 second timer: you can lock the screen. ZzzTimer then reports what it could do.</string>
+    <string name="test_description">Play something, then start a 10-second timer. You can lock the screen. Check the notification for the results.</string>
     <string name="test_unavailable">Stop the running timer first</string>
     <string name="test_report_title">Timer end test</string>
     <string name="test_nothing_playing">Nothing was playing: play something, then test again.</string>
@@ -91,11 +91,11 @@
     <string name="test_no_fade">No fade: it is turned off, the volume can’t change, or it was already at its lowest.</string>
     <string name="test_paused">Playback paused.</string>
     <string name="test_not_paused">The player didn’t pause.</string>
-    <string name="test_rewound">Rewound to %1$s.</string>
+    <string name="test_rewound">Requested a rewind to %1$s.</string>
 
     <string name="section_bedtime">Bedtime</string>
     <string name="bedtime_title">Start a timer at bedtime</string>
-    <string name="bedtime_description">From bedtime and for 3 hours, playing something without a timer starts one of the default duration.</string>
+    <string name="bedtime_description">For 3 hours after bedtime, ZzzTimer starts the default timer if media is playing and no timer is running.</string>
     <string name="bedtime_time_title">Bedtime</string>
     <string name="bedtime_android_17">Android 17 only lets ZzzTimer fade out timers you start yourself: bedtime timers pause without fading, unless you extend or reduce them from their notification.</string>
 
@@ -109,14 +109,15 @@
 
     <string name="section_automation">Automation</string>
     <string name="automation_title">Allow other apps to control the timer</string>
-    <string name="automation_description">Lets tools like Tasker start, change or stop the timer.</string>
+    <string name="automation_description">Any installed app, including Tasker, can start, change or stop the timer.</string>
 
     <string name="section_diagnostics">Diagnostics</string>
     <string name="diagnostics_title">Record diagnostics</string>
     <string name="diagnostics_description">Keeps a log of what the timer does, to help investigate issues. It stays on this device unless you export it.</string>
     <string name="diagnostics_export">Export log</string>
-    <string name="diagnostics_export_description">Save it with device details to a file (%1$s)</string>
+    <string name="diagnostics_export_description">Save the log (%1$s) with Android version, permissions and timer details. Review it before sharing.</string>
     <string name="diagnostics_clear">Clear log</string>
+    <string name="diagnostics_clear_failed">Some diagnostics could not be deleted. Try clearing the log again.</string>
     <string name="diagnostics_exported">Diagnostics exported</string>
     <string name="diagnostics_export_failed">Could not export the diagnostics</string>
 
@@ -124,7 +125,7 @@
     <string name="requirement_notifications_title">Notifications are off</string>
     <string name="requirement_notifications_explanation">The timer runs as a notification: it can’t start without it.</string>
     <string name="requirement_alarms_title">Alarms &amp; reminders are off</string>
-    <string name="requirement_alarms_explanation">Since Android 17, this permission is required to pause playback on time.</string>
+    <string name="requirement_alarms_explanation">Android 17 and later require this permission to pause playback on time.</string>
     <string name="restricted_title">Battery restrictions are on</string>
     <string name="restricted_explanation">Android may stop ZzzTimer in the background, and the timer may then never pause playback. In App info, set the battery usage to Unrestricted.</string>
     <string name="warning_action">Allow</string>

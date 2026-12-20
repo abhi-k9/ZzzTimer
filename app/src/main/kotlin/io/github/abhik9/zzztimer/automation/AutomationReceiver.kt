@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import io.github.abhik9.zzztimer.core.Automation
+import io.github.abhik9.zzztimer.core.TimerCommand
 import io.github.abhik9.zzztimer.diagnostics.diagnostics
 import io.github.abhik9.zzztimer.settings.SettingsStore
 import io.github.abhik9.zzztimer.sleepTimer
@@ -18,21 +19,29 @@ import io.github.abhik9.zzztimer.system.reportBlocked
 class AutomationReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        val log = context.diagnostics
-        if (!SettingsStore.from(context).automationEnabled) {
-            log.record { "automation: ignored ${intent.action} (disabled)" }
-            return
-        }
-        // Extras of an external intent are untrusted: unparcelling them can throw.
-        val key = Automation.EXTRA_DURATION
-        val seconds = try {
-            if (intent.hasExtra(key)) intent.getLongExtra(key, 0L).takeIf { it != 0L } ?: intent.getIntExtra(key, 0).toLong() else null
+        if (!SettingsStore.from(context).automationEnabled) return
+        val command = try {
+            intent.command()
         } catch (e: RuntimeException) {
-            log.warn("automation: invalid extras", e)
-            null
+            // Unparcelling data from another app may fail. Never turn a malformed request into a default start.
+            context.diagnostics.warn("automation: invalid extras", e)
+            return
+        } ?: return
+        context.diagnostics.record { "automation: $command" }
+        context.reportBlocked(context.sleepTimer().execute(command))
+    }
+
+    /** Typed getters return the same fallback for an absent key and a wrong type. Only absence selects the default. */
+    @Suppress("DEPRECATION")
+    private fun Intent.command(): TimerCommand? {
+        if (action != Automation.ACTION_START && action != Automation.ACTION_UPDATE) return Automation.parse(action, null)
+        val key = Automation.EXTRA_DURATION
+        if (!hasExtra(key)) return Automation.parse(action, null)
+        val seconds = when (val value = extras?.get(key)) {
+            is Long -> value
+            is Int -> value.toLong()
+            else -> return null
         }
-        val command = Automation.parse(intent.action, seconds)
-        log.record { "automation: ${intent.action} -> $command" }
-        if (command != null) context.reportBlocked(context.sleepTimer().execute(command))
+        return Automation.parse(action, seconds)
     }
 }

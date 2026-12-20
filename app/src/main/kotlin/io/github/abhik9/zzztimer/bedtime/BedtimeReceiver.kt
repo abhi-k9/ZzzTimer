@@ -14,7 +14,7 @@ import io.github.abhik9.zzztimer.core.Bedtime
 import io.github.abhik9.zzztimer.diagnostics.diagnostics
 import io.github.abhik9.zzztimer.settings.SettingsStore
 import io.github.abhik9.zzztimer.sleepTimer
-import io.github.abhik9.zzztimer.system.exactAlarmsAllowed
+import io.github.abhik9.zzztimer.system.scheduleReminder
 import java.time.ZonedDateTime
 
 /**
@@ -44,21 +44,8 @@ class BedtimeReceiver : BroadcastReceiver() {
         }
 
         private fun schedule(context: Context, at: ZonedDateTime) {
-            val alarms = context.getSystemService(AlarmManager::class.java)
             val operation = checkNotNull(pendingIntent(context, FLAG_UPDATE_CURRENT))
-            // Bedtime follows the user's local clock. RTC_WAKEUP takes an epoch timestamp for that local occurrence.
-            val millis = at.toInstant().toEpochMilli()
-            try {
-                if (context.exactAlarmsAllowed()) {
-                    alarms.setExactAndAllowWhileIdle(RTC_WAKEUP, millis, operation)
-                } else {
-                    // May come a few minutes late: good enough to find media playing.
-                    alarms.setAndAllowWhileIdle(RTC_WAKEUP, millis, operation)
-                }
-                context.diagnostics.record { "bedtime: next check at $at" }
-            } catch (e: SecurityException) {
-                context.diagnostics.warn("bedtime: alarm denied", e)
-            }
+            context.scheduleReminder(RTC_WAKEUP, at.toInstant().toEpochMilli(), operation)
         }
     }
 
@@ -73,11 +60,9 @@ class BedtimeReceiver : BroadcastReceiver() {
         val timer = context.sleepTimer()
         val playing = context.getSystemService(AudioManager::class.java).isMusicActive
         val check = Bedtime(settings.bedtimeMinute).check(ZonedDateTime.now(), timerRunning = timer.current() != null, playing = playing)
-        context.diagnostics.record { "bedtime: playing=$playing, $check" }
-        if (check.startTimer) {
-            val result = timer.start()
-            context.diagnostics.record { "bedtime: $result" }
-        }
+        context.diagnostics.record { "bedtime: playing=$playing, start=${check.startTimer}" }
+        // Preserve the next check even if a player or notification service fails while starting this timer.
         schedule(context, check.next)
+        if (check.startTimer) timer.start()
     }
 }

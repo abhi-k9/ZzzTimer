@@ -31,8 +31,13 @@ internal class SessionPlayingMedia private constructor(
             val sessions =
                 context.getSystemService(MediaSessionManager::class.java).getActiveSessions(MediaAccessService.component(context))
             // Sorted by priority: the first one playing is the one heard.
-            val playing = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-            log.record { "media: ${sessions.size} session(s), playing: ${playing?.packageName}" }
+            val playing = sessions.firstOrNull { session ->
+                guarded(log, "checking the session") {
+                    session.playbackState?.state == PlaybackState.STATE_PLAYING &&
+                        session.playbackInfo.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_LOCAL
+                } == true
+            }
+            log.record { "media: ${sessions.size} session(s), local player=${playing != null}" }
             playing?.let { SessionPlayingMedia(it, log) }
         }
     }
@@ -42,25 +47,26 @@ internal class SessionPlayingMedia private constructor(
         // Players that can't seek say so, and so do live streams, which have no position.
         if ((state.actions and PlaybackState.ACTION_SEEK_TO) == 0L || state.position == PlaybackState.PLAYBACK_POSITION_UNKNOWN) return null
         // The position is only reported on changes: extrapolate it, at the playback speed, while playing.
-        val elapsed = SystemClock.elapsedRealtime() - state.lastPositionUpdateTime
-        val position = if (state.state == PlaybackState.STATE_PLAYING && state.lastPositionUpdateTime > 0) {
-            state.position + (elapsed * state.playbackSpeed).toLong()
+        val elapsed = (SystemClock.elapsedRealtime() - state.lastPositionUpdateTime).coerceAtLeast(0)
+        val playing = state.state == PlaybackState.STATE_PLAYING && state.lastPositionUpdateTime > 0
+        val position = if (playing && state.playbackSpeed.isFinite()) {
+            state.position + (elapsed * state.playbackSpeed.toDouble()).toLong()
         } else {
             state.position
         }
         PlaybackPoint(item = item(), position = position.coerceAtLeast(0).milliseconds)
     }
 
-    /** An opaque key of what is playing: the diagnostics never contain what the user listens to. */
+    /** Compare the actual IDs while the fade runs. A hash collision could otherwise seek into a different episode. */
     private fun item(): String? {
         val metadata = controller.metadata ?: return null
-        val id = metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID) ?: metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
-        return id?.hashCode()?.toUInt()?.toString(16)
+        return metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID) ?: metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
     }
 
-    override fun seekTo(position: Duration) {
-        guarded(log, "seeking") { controller.transportControls.seekTo(position.inWholeMilliseconds) }
-    }
+    override fun seekTo(position: Duration): Boolean = guarded(log, "seeking") {
+        controller.transportControls.seekTo(position.inWholeMilliseconds)
+        true
+    } ?: false
 
     override fun pause() {
         guarded(log, "pausing") { controller.transportControls.pause() }

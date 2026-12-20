@@ -79,10 +79,9 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
 
     /** Read by the timer on demand. Either a vibration or a shake watch needs the same warning alarm. */
     fun timerSettings(): TimerSettings =
-        TimerSettings.ofMinutes(::minutes).copy(warningLead = if (warns) warningMinutes.minutes else null)
-
-    /** Whether the user is warned that a timer ends soon, see [TimerSettings.warningLead]. */
-    private val warns: Boolean get() = warningVibration != WarningVibration.OFF || shakeEnabled
+        TimerSettings.ofMinutes(::minutes).copy(
+            warningLead = if (WarningSetting.enabled(warningVibration, shakeEnabled)) warningMinutes.minutes else null,
+        )
 
     var warningVibration: WarningVibration
         get() = readEnum(KEY_WARNING_VIBRATION, WarningVibration.DEFAULT)
@@ -182,8 +181,8 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
     /** A value stored with another type throws [ClassCastException]: fall back to the default. */
     private inline fun <T> read(key: String, default: T, getter: (String, T) -> T): T = try {
         getter(key, default)
-    } catch (e: ClassCastException) {
-        Log.w(TAG, "Invalid value for $key", e)
+    } catch (_: ClassCastException) {
+        Log.w(TAG, "Invalid type for $key")
         default
     }
 }

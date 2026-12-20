@@ -21,12 +21,10 @@ import io.github.abhik9.zzztimer.sleep.MediaAccessService
 import io.github.abhik9.zzztimer.sleepTimer
 import io.github.abhik9.zzztimer.system.isBackgroundRestricted
 import io.github.abhik9.zzztimer.timer.TimerNotification
-import java.time.OffsetDateTime
-import java.time.temporal.ChronoUnit
 
 /**
  * Snapshot of the app and device state, written at the top of an exported diagnostics log.
- * It only contains technical details: no personal data.
+ * Keep this list explicit so a new preference never becomes part of the export by accident.
  */
 internal object DiagnosticsReport {
 
@@ -38,9 +36,9 @@ internal object DiagnosticsReport {
         val timer = app.sleepTimer()
 
         appendLine("ZzzTimer diagnostics")
-        appendLine("Generated: ${OffsetDateTime.now().truncatedTo(ChronoUnit.SECONDS)} [elapsedRealtime ${SystemClock.elapsedRealtime()}]")
+        appendLine("Elapsed time at export (ms): ${SystemClock.elapsedRealtime()}")
         appendLine("App: ${info.versionName} (${PackageInfoCompat.getLongVersionCode(info)}), ${app.packageName}")
-        appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (${sdkVersion()})")
+        appendLine("Android: ${Build.VERSION.RELEASE} (${sdkVersion()})")
         appendLine("Notifications enabled: ${notifications.areNotificationsEnabled()}")
         val channel = notifications.getNotificationChannel(TimerNotification.CHANNEL_ID)
         appendLine("Timer channel importance: ${channel?.importance ?: "not created"}")
@@ -55,8 +53,9 @@ internal object DiagnosticsReport {
             appendLine("Standby bucket: ${standbyBucket(bucket)}")
         }
         appendLine("Missing requirement: ${timer.missingRequirement() ?: "none"}")
-        appendLine("Timer: ${timer.current() ?: "none"}, remaining: ${timer.remaining() ?: "n/a"}")
-        appendLine("Settings: ${SettingsStore.from(app).snapshot()}")
+        appendLine("Remaining: ${timer.remaining() ?: "n/a"}")
+        val settings = SettingsStore.from(app)
+        appendLine("Fade (s): ${settings.fadeSeconds}, warning: ${settings.timerSettings().warningLead}, shake: ${settings.shakeEnabled}")
     }
 
     @Suppress("DEPRECATION")

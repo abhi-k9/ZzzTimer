@@ -11,7 +11,7 @@ sealed interface StartResult {
     /** The timer has been stopped, e.g. a non positive duration was requested. */
     data object Stopped : StartResult
 
-    /** Nothing changed: the timer can't run until [requirement] is resolved. */
+    /** The timer could not start. Resolve [requirement] before retrying. */
     data class Blocked(val requirement: Requirement) : StartResult
 }
 
@@ -23,8 +23,8 @@ enum class DeadlineOutcome {
     /** The display was dismissed by the user before the deadline: nothing to do. */
     DISMISSED,
 
-    /** A different timer is already running. Its notification and service still belong to it. */
-    SUPERSEDED,
+    /** A timer is still running. Leave its notification, alarm and service intact. */
+    IGNORED,
 }
 
 /**
@@ -70,7 +70,10 @@ class SleepTimer(
      * A [duration] under a millisecond (e.g. zero or negative) stops the timer.
      */
     fun start(duration: Duration = settings().initial): StartResult = doStart(duration).also { result ->
-        log.record { "start($duration): $result" }
+        log.record {
+            val status = if (result is StartResult.Started) "Started(deadline=${result.timer.deadline})" else result.toString()
+            "start($duration): $status"
+        }
     }
 
     private fun doStart(duration: Duration): StartResult {
@@ -91,7 +94,11 @@ class SleepTimer(
         val warnAt = settings().warningLead?.inWholeMilliseconds?.takeIf { it < millis }?.let { timer.deadline - it }
         // Never display a timer that would not pause playback when it ends.
         if (!trigger.arm(timer, warnAt)) return StartResult.Blocked(Requirement.EXACT_ALARMS)
-        display.show(timer, millis.milliseconds)
+        if (!display.show(timer, millis.milliseconds)) {
+            // Arming already replaced any previous alarm. Never leave an invisible timer that can pause playback.
+            stop()
+            return StartResult.Blocked(Requirement.NOTIFICATIONS)
+        }
         onChange(timer)
         return StartResult.Started(timer)
     }
@@ -155,38 +162,23 @@ class SleepTimer(
         val now = clock.elapsedMillis()
         val early = deadline > 0 && now < deadline - DEADLINE_TOLERANCE.inWholeMilliseconds
         val current = current()
-        log.record { "deadline($deadline) at $now: early=$early, current=$current" }
-        if (deadline > 0 && current != null && current.deadline != deadline) return DeadlineOutcome.SUPERSEDED
-        if (!early) {
-            // The display normally removes itself at the deadline, but the trigger may fire first: never leave a timer
-            // displayed once it has ended.
-            if (deadline > 0 && current?.deadline == deadline) {
-                display.hide()
-                onChange(null)
-            } else {
-                onChange(current)
-            }
-            return DeadlineOutcome.SLEEP
+        log.record { "deadline($deadline) at $now: early=$early, current=${current?.deadline}" }
+        // A delivery can race a replacement. A reused alarm may already carry the replacement's extras,
+        // so a matching deadline alone is insufficient while the notification is still counting down.
+        if (current != null && (current.deadline != deadline || early)) return DeadlineOutcome.IGNORED
+        if (early) {
+            // The notification disappeared early. Release any remaining resources and cancel the alarm.
+            stop()
+            return DeadlineOutcome.DISMISSED
         }
-        // Dismissed by the user: cancel the timer, unless a new one has been started since (which re-armed the trigger).
-        if (current == null) {
-            // Already removed, but the display may hold resources for it.
-            display.hide()
-            trigger.disarm()
-            onChange(null)
-        }
-        return DeadlineOutcome.DISMISSED
+        // A trigger may fire before the display times out. The service takes over the fade and shake watch.
+        if (current != null) display.hide()
+        onChange(null)
+        return DeadlineOutcome.SLEEP
     }
 
-    /**
-     * Handles the warning that the timer of [deadline] ends soon.
-     * @return whether to warn the user: not when that timer has been stopped or changed since.
-     */
-    fun onWarning(deadline: Long): Boolean {
-        val current = current()
-        log.record { "warning($deadline): current=$current" }
-        return current?.deadline == deadline && clock.elapsedMillis() < deadline
-    }
+    /** A delayed notification action or warning can outlive the timer that scheduled it. */
+    fun isRunning(deadline: Long): Boolean = clock.elapsedMillis() < deadline && current()?.deadline == deadline
 
     fun execute(command: TimerCommand): StartResult? = when (command) {
         is TimerCommand.Start -> start(command.duration ?: settings().initial)

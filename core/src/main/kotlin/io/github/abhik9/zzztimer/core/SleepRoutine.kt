@@ -24,7 +24,7 @@ data class SleepReport(
     val volumeRefused: Boolean,
     /** Whether nothing played anymore once paused. */
     val paused: Boolean,
-    /** Where playback was rewound, `null` when it wasn't. */
+    /** Requested seek position, or `null` if no request was sent. */
     val rewoundTo: Duration?,
 )
 
@@ -77,7 +77,7 @@ class SleepRoutine(
             if (fade.isPositive() && wasPlaying && !audio.isVolumeFixed && volume > minVolume) {
                 if (session != null) {
                     fadeStart = session.current()
-                    log.record { "rewind: fade starts at $fadeStart" }
+                    log.record { "rewind: start position available=${fadeStart != null}" }
                 }
                 faded = true
                 fadeOut(minVolume, progress)
@@ -96,13 +96,13 @@ class SleepRoutine(
                         audio.pause()
                         log.record { "sleep: pause requested (session: ${session != null}), playing=${audio.isPlaying}" }
                         // Lets the player pause before reading where it stopped, and before the volume goes back up.
-                        if (fadeStart != null || audio.volume != volume) delay(restoreDelay)
+                        if (fadeStart != null || (faded && audio.volume != volume)) delay(restoreDelay)
                         paused = !audio.isPlaying
                         rewoundTo = fadeStart?.let { start -> session?.let { rewind(it, start) } }
                     }
                 } finally {
                     // Even if seeking or reporting fails, apply the same volume policy.
-                    restore(volume, evenIfPlaying = stillAwake)
+                    if (faded) restore(volume, evenIfPlaying = stillAwake)
                 }
             }
         }
@@ -130,7 +130,7 @@ class SleepRoutine(
         return (end.position - rewind).coerceAtLeast(Duration.ZERO)
     }
 
-    /** @return where playback was rewound, `null` when it wasn't. */
+    /** @return the requested seek position, or `null` if no request was sent. */
     private fun rewind(session: PlayingMedia, start: PlaybackPoint): Duration? {
         // The player ignored the pause: rewinding would only replay what is being heard.
         if (audio.isPlaying) {
@@ -139,9 +139,9 @@ class SleepRoutine(
         }
         val end = session.current()
         val target = end?.let { rewindTarget(start, it) }
-        log.record { "rewind: from $end to $target" }
-        if (target != null) session.seekTo(target)
-        return target
+        val requested = target?.takeIf(session::seekTo)
+        log.record { "rewind: requested=${requested != null}" }
+        return requested
     }
 
     /**
@@ -150,9 +150,9 @@ class SleepRoutine(
      */
     fun fadeStepDelays(steps: Int): List<Duration> {
         if (steps <= 0) return emptyList()
-        val weights = List(steps) { 1.0 + it.toDouble() / steps }
-        val total = weights.sum()
-        return weights.map { fade * (it / total) }
+        // Sum of 1 + i / steps for i in 0 until steps, without allocating a second list of weights.
+        val total = steps + (steps - 1) / 2.0
+        return List(steps) { i -> fade * ((1.0 + i.toDouble() / steps) / total) }
     }
 
     private class FadeProgress(var lowest: Int, var refused: Boolean = false)

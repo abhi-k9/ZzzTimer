@@ -1,17 +1,19 @@
 [versions]
 agp = "9.5.3"
 # The Kotlin Gradle plugin also drives AGP's built-in Kotlin support, and the Compose compiler plugin version matches it.
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 coroutines = "1.11.0"
-compose-bom = "2026.11.01"
-activity = "1.13.0"
-core = "1.19.1"
-lifecycle = "2.11.0"
+compose-bom = "2026.12.00"
+activity = "1.13.1"
+core = "1.20.0"
+lifecycle = "2.11.1"
 junit = "6.1.3"
+junit4 = "4.13.2"
+robolectric = "4.18.1"
 # Patched versions of vulnerable dependencies of the build tools (AGP), which never ship in the APK.
 bouncycastle = "1.87"
 commons-lang3 = "3.22.0"
-guava = "33.7.2-jre"
+guava = "33.8.0-jre"
 httpclient = "4.5.14"
 jdom2 = "2.0.6.1"
 jose4j = "0.9.7"
@@ -28,6 +30,8 @@ androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+junit4 = { module = "junit:junit", version.ref = "junit4" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }

@@ -59,6 +59,10 @@ object FadeSetting {
 /** How long before its end the user is warned that a timer ends soon, in whole minutes, see [TimerSettings.warningLead]. */
 object WarningSetting {
     const val DEFAULT_MINUTES = 1
+
+    /** The UI and the alarm scheduler must agree even when vibration is off. */
+    fun enabled(vibration: WarningVibration, shakeEnabled: Boolean) = shakeEnabled || vibration != WarningVibration.OFF
+
     val range = 1..10
 
     /** Brings a stored or user provided value back into [range]. */

@@ -36,7 +36,7 @@ class SleepWidget : AppWidgetProvider() {
         private fun render(context: Context, manager: AppWidgetManager, ids: IntArray, state: ControlState?) {
             if (ids.isEmpty()) return
             val current = state ?: ControlState.of(context.sleepTimer().current())
-            context.diagnostics.record { "widget: $current on ${ids.size} widget(s)" }
+            context.diagnostics.record { "widget: running=${current is ControlState.Running} on ${ids.size} widget(s)" }
             val label = context.controlLabel(current)
             val tap = WidgetTapReceiver.pendingIntent(context)
             fun views(layout: WidgetLayout) = views(context, layout, current, label, tap)

@@ -33,7 +33,6 @@ import io.github.abhik9.zzztimer.system.settingsIntent
 import io.github.abhik9.zzztimer.system.startSettings
 import io.github.abhik9.zzztimer.system.toast
 import io.github.abhik9.zzztimer.ui.theme.ZzzTimerTheme
-import java.time.LocalDate
 
 /**
  * Starts a timer of an exact duration, controls the running one, and holds the settings.
@@ -115,7 +114,7 @@ class MainActivity : ComponentActivity() {
 
     private fun exportDiagnostics() {
         try {
-            exportDestination.launch("zzztimer-diagnostics-${LocalDate.now()}.txt")
+            exportDestination.launch("zzztimer-diagnostics.txt")
         } catch (e: ActivityNotFoundException) {
             diagnostics.warn("diagnostics: no document provider", e)
             toast(R.string.diagnostics_export_failed)

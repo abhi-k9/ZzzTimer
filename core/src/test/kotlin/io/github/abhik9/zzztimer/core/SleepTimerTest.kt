@@ -131,6 +131,18 @@ class SleepTimerTest {
         }
 
         @Test
+        fun `permission lost while posting removes both the timer and its newly armed alarm`() {
+            timer.start(20.minutes)
+            display.canPost = false
+            assertEquals(StartResult.Blocked(Requirement.NOTIFICATIONS), timer.extend())
+            assertNull(display.shown)
+            assertNull(trigger.armed)
+            assertNull(trigger.warnAt)
+            assertNull(changedTo)
+            assertEquals(1, trigger.disarms)
+        }
+
+        @Test
         fun `stop is never blocked`() {
             timer.start()
             display.available = false
@@ -262,10 +274,20 @@ class SleepTimerTest {
             val old = timer.start(1.minutes).started()
             clock.advance(2.minutes)
             val new = timer.start(30.minutes).started()
-            assertEquals(DeadlineOutcome.SUPERSEDED, timer.onDeadline(old.deadline))
+            assertEquals(DeadlineOutcome.IGNORED, timer.onDeadline(old.deadline))
             assertEquals(new, display.shown)
             assertEquals(new, trigger.armed)
             assertEquals(new, changedTo)
+        }
+
+        @Test
+        fun `early or unidentified signals leave the active notification and alarm intact`() {
+            val started = timer.start(20.minutes).started()
+            assertEquals(DeadlineOutcome.IGNORED, timer.onDeadline(started.deadline))
+            assertEquals(DeadlineOutcome.IGNORED, timer.onDeadline(0))
+            assertEquals(started, display.shown)
+            assertEquals(started, trigger.armed)
+            assertEquals(1, changes)
         }
 
         @Test
@@ -296,7 +318,7 @@ class SleepTimerTest {
             val old = timer.start(20.minutes).started()
             display.hide() // dismissed by the user…
             val new = timer.start(30.minutes).started() // …then a new timer is started before the dismissal is handled
-            assertEquals(DeadlineOutcome.SUPERSEDED, timer.onDeadline(old.deadline))
+            assertEquals(DeadlineOutcome.IGNORED, timer.onDeadline(old.deadline))
             assertEquals(0, trigger.disarms)
             assertEquals(new, trigger.armed)
         }
@@ -333,7 +355,7 @@ class SleepTimerTest {
         fun `a late warning is ignored even while the expired notification is still visible`() {
             val started = timer.start(1.minutes).started()
             clock.advance(1.minutes)
-            assertEquals(false, timer.onWarning(started.deadline))
+            assertEquals(false, timer.isRunning(started.deadline))
         }
 
         @Test
@@ -341,10 +363,10 @@ class SleepTimerTest {
             settings = settings.copy(warningLead = 1.minutes)
             val old = timer.start(5.minutes).started()
             val new = timer.start(10.minutes).started()
-            assertEquals(false, timer.onWarning(old.deadline))
-            assertEquals(true, timer.onWarning(new.deadline))
+            assertEquals(false, timer.isRunning(old.deadline))
+            assertEquals(true, timer.isRunning(new.deadline))
             timer.stop()
-            assertEquals(false, timer.onWarning(new.deadline))
+            assertEquals(false, timer.isRunning(new.deadline))
             assertNull(trigger.warnAt)
         }
     }

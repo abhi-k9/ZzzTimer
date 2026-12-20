@@ -43,6 +43,13 @@ class ShakeTest {
     }
 
     @Test
+    fun `non-finite accelerometer values never count as peaks`() {
+        assertFalse(detector.onSample(0, Double.NaN))
+        assertFalse(detector.onSample(200, Double.POSITIVE_INFINITY))
+        assertFalse(sample(400, 3f))
+    }
+
+    @Test
     fun `samples of one peak count once`() {
         assertFalse(sample(0, 2.5f))
         assertFalse(sample(20, 2.5f))

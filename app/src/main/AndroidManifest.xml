@@ -6,7 +6,7 @@
     <!-- Live Updates, since Android 16 QPR2. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Since Android 17, the sleep is triggered by an exact alarm starting a foreground service, see AndroidSleepTrigger.kt.
-         Before, it only makes the warning that the timer ends soon come on time, see WarningAlarm.kt -->
+         On earlier versions, exact access improves warning and bedtime timing. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- The warning that the timer ends soon. -->
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -78,12 +78,11 @@
             </intent-filter>
         </service>
 
-        <!-- Home screen widget. Exported to receive the updates of the system, which are only renderings. -->
+        <!-- Android can deliver widget updates to a private provider. Taps use a separate immutable PendingIntent. -->
         <receiver
             android:name=".widget.SleepWidget"
-            android:exported="true"
-            android:label="@string/app_name"
-            tools:ignore="ExportedReceiver">
+            android:exported="false"
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

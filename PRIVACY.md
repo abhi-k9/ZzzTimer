@@ -1,29 +1,43 @@
 # Privacy policy
 
-ZzzTimer is an open source app, provided free of charge and as is.
+ZzzTimer has no Internet permission, advertising, analytics or automatic crash reporting.
+The app stores settings and optional diagnostics in private storage and excludes them from Android backups
+and device transfers. Uninstalling removes that private storage.
 
-**ZzzTimer does not collect, store remotely, or share any personal data.**
+## What the app uses
 
-- The app has no Internet permission, and contains no analytics, advertising, or crash reporting library.
-- Your settings, and the technical diagnostics log when you turn it on, are only stored on your device and excluded
-  from backups. The log only leaves your device if you export it yourself. Uninstalling the app deletes both.
-- When *Shake to keep listening* is on, the accelerometer is read near the end of a timer, and while you test the
-  shake, only to detect a shake. Its readings are never stored.
-- Rewinding reads the position of the playing media. The diagnostics log (when on) records the playing app and an opaque
-  key of the media, never its title.
+- The running timer lives in an Android notification. Its countdown and controls can appear on the lock screen.
+- The accelerometer measures motion during a shake test or while the timer listens for a shake. The app does
+  not store raw sensor readings.
+- With Notification access, the app can find a local player and compare its media item and position before and
+  after a fade. It uses this information in memory to pause and request a rewind. It does not read notification content.
+- Automation is on by default. Any local app can send timer commands. To disable them, turn off
+  **Allow other apps to control the timer**. The receiver does not return your settings or diagnostics.
 
-Permissions the app requests, and why:
+## Diagnostics and exports
 
-| Permission                          | Purpose                                                                                                                  |
-|-------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
-| Notifications                       | Show the running timer and its actions.                                                                                  |
-| Promoted notifications              | Show the running timer as a Live Update (Android 16 QPR2 and later).                                                     |
-| Alarms & reminders                  | Pause playback exactly when the timer ends (required on Android 17 and later), warn on time before it ends, and bedtime. |
-| Foreground service (media playback) | Lower the volume and pause playback when the timer ends, and detect shakes near its end.                                 |
-| Vibration                           | The warning that the timer ends soon.                                                                                    |
-| Run at startup                      | Schedule bedtime again after a reboot.                                                                                   |
-| Notification access (optional)      | Find the playing media when the timer ends, to pause and rewind it. Notifications are never read.                        |
+**Record diagnostics** is off by default. When enabled, the app keeps about 512 KiB of recent events.
+They can reveal when you use a timer, volume levels, whether audio is playing, alarm and service activity,
+and error types. New entries omit player names, media identifiers, playback positions and exception messages.
 
-Questions or concerns can be raised on the project's [issue tracker](https://github.com/abhi-k9/ZzzTimer/issues).
+**Export log** adds app and Android versions, elapsed time, permission and power status, time remaining,
+and fade, warning and shake settings. You choose the destination. A cloud storage provider may upload the file.
+Older entries recorded before an update may include device details, the playing app, media keys and more
+detailed errors. Review a file before sharing it.
 
-This policy is effective as of 2026-10-24.
+Turning recording off keeps existing entries. Use **Clear log** to remove them. Delete any exported copies
+separately from the location where you saved them.
+
+## Android permissions
+
+| Permission | Purpose |
+| --- | --- |
+| Notifications | Display the timer, controls and test results. |
+| Promoted notifications | Show the timer as a Live Update on supported devices from Android 16 QPR2. |
+| Alarms & reminders | Trigger sleep on Android 17 and later and improve warning and bedtime timing. |
+| Foreground service (media playback) | Fade and pause playback and listen for shakes near the deadline. |
+| Vibration | Warn before the timer ends. |
+| Run at startup | Schedule the next bedtime check after a reboot. |
+| Notification access (optional) | Find the local playback session to pause and rewind. |
+
+Use the [issue tracker](https://github.com/abhi-k9/ZzzTimer/issues) for questions. Issues are public.

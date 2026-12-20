@@ -205,6 +205,27 @@ class SleepRoutineTest {
     }
 
     @Test
+    fun `a failed seek is not reported as a rewind`() = runTest {
+        val audio = FakeAudio(volume = 2)
+        val media = object : PlayingMedia by FakeMedia(audio, clock = { currentTime }) {
+            override fun seekTo(position: Duration) = false
+        }
+        val report = SleepRoutine(audio, media = { media }).run()
+        assertEquals(null, report.rewoundTo)
+        assertEquals(2, audio.volume)
+        assertTrue(report.paused)
+    }
+
+    @Test
+    fun `pausing without a fade leaves volume changes alone`() = runTest {
+        val audio = FakeAudio(volume = 5)
+        audio.onPause = { audio.volume = 1 }
+        SleepRoutine(audio, fade = Duration.ZERO).run()
+        assertEquals(1, audio.volume)
+        assertEquals(listOf("pause"), audio.events)
+    }
+
+    @Test
     fun `volume is restored even when rewinding fails`() = runTest {
         val audio = FakeAudio(volume = 3)
         val media = object : PlayingMedia {
@@ -213,7 +234,7 @@ class SleepRoutineTest {
             // Readable when the fade starts, gone when it ends.
             override fun current() = if (reads++ == 0) PlaybackPoint("episode", 100.seconds) else error("session died")
 
-            override fun seekTo(position: Duration) = Unit
+            override fun seekTo(position: Duration) = true
 
             override fun pause() = Unit
         }

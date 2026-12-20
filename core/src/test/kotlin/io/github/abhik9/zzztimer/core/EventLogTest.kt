@@ -30,6 +30,7 @@ class EventLogTest {
         timer.stop()
 
         assertTrue(log.messages.first().startsWith("start(20m): Started"), log.messages.first())
+        assertTrue(log.messages.none { "endsAt" in it })
         assertTrue(log.messages.any { it.startsWith("adjust(10m") })
         assertTrue(log.messages.any { it.startsWith("deadline(${started.deadline})") && "early=true" in it })
         assertEquals("stop", log.messages.last())
@@ -54,6 +55,16 @@ class EventLogTest {
             ),
             log.messages,
         )
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `rewinding does not record media identifiers or playback positions`() = runTest {
+        val audio = FakeAudio(volume = 2)
+        val media = FakeMedia(audio, clock = { testScheduler.currentTime })
+        val report = SleepRoutine(audio, media = { media }, log = log).run()
+        assertTrue(report.rewoundTo != null)
+        assertTrue(log.messages.none { "episode" in it || "position=" in it })
     }
 
     @Test
