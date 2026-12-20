@@ -1,0 +1,4 @@
+• Delayed notification taps no longer change a replacement timer.
+• ZzzTimer ignores invalid automation durations and handles changes to alarm and notification permissions more reliably.
+• Turning off the fade lets you adjust the volume without ZzzTimer changing it back when playback pauses.
+• New diagnostic entries omit player names, media identifiers and playback positions. ZzzTimer tells you if it cannot clear the log.
