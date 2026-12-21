@@ -55,7 +55,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          read -r name code < <(./gradlew --quiet :app:printVersion | tail -n 1)
+          read -r name code < <(.github/gradle-ci.sh --quiet :app:printVersion | tail -n 1)
           tag="v$name"
           notes="fastlane/metadata/android/en-US/changelogs/$code.txt"
           if [ ! -s "$notes" ]; then
@@ -85,9 +85,13 @@ jobs:
           echo "TAG=$tag" >> "$GITHUB_ENV"
           echo "NOTES=$notes" >> "$GITHUB_ENV"
 
-      # Keep signing credentials out of test processes and their dependencies.
-      - name: Test and lint
-        run: ./gradlew test lint --stacktrace
+      # One task graph lets Gradle share work between assembly, tests and lint. No signing secrets here.
+      - name: Build unsigned APK, test and lint
+        run: |
+          .github/gradle-ci.sh assembleRelease test lint --stacktrace
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          "$tools/zipalign" -c -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk
+          echo "APKSIGNER=$tools/apksigner" >> "$GITHUB_ENV"
 
       - name: Decode the signing keystore
         env:
@@ -100,13 +104,19 @@ jobs:
           umask 077
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
 
-      - name: Build and sign the APK
+      # Match the local Gradle signing schemes. Do not start Gradle again with credentials in its environment.
+      - name: Sign the APK
         env:
-          ZZZTIMER_SIGNING_STORE_FILE: ${{ runner.temp }}/release.jks
           ZZZTIMER_SIGNING_STORE_PASSWORD: ${{ secrets.ZZZTIMER_SIGNING_STORE_PASSWORD }}
           ZZZTIMER_SIGNING_KEY_ALIAS: ${{ secrets.ZZZTIMER_SIGNING_KEY_ALIAS }}
           ZZZTIMER_SIGNING_KEY_PASSWORD: ${{ secrets.ZZZTIMER_SIGNING_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --no-configuration-cache --no-daemon --stacktrace
+        run: |
+          mkdir -p dist
+          "$APKSIGNER" sign --ks "$RUNNER_TEMP/release.jks" \
+            --ks-key-alias "$ZZZTIMER_SIGNING_KEY_ALIAS" \
+            --ks-pass env:ZZZTIMER_SIGNING_STORE_PASSWORD --key-pass env:ZZZTIMER_SIGNING_KEY_PASSWORD \
+            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false \
+            --out "dist/ZzzTimer-$TAG.apk" app/build/outputs/apk/release/app-release-unsigned.apk
 
       - name: Remove the keystore
         if: always()
@@ -114,19 +124,12 @@ jobs:
 
       - name: Verify the signature
         run: |
-          apk=app/build/outputs/apk/release/app-release.apk
-          if [ ! -f "$apk" ]; then
-            echo "::error::No signed APK was produced, check the signing secrets"
-            exit 1
-          fi
-          apksigner=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)/apksigner
-          digests=$("$apksigner" verify --verbose --print-certs "$apk" | tee /dev/stderr | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)
+          apk="dist/ZzzTimer-$TAG.apk"
+          digests=$("$APKSIGNER" verify --verbose --print-certs "$apk" | tee /dev/stderr | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)
           if [ "$digests" != "$SIGNING_CERT_SHA256" ]; then
             echo "::error::The APK is not signed with the expected certificate ($SIGNING_CERT_SHA256)"
             exit 1
           fi
-          mkdir -p dist
-          cp "$apk" "dist/ZzzTimer-$TAG.apk"
           (cd dist && sha256sum "ZzzTimer-$TAG.apk" > "ZzzTimer-$TAG.apk.sha256")
 
       - name: Attest build provenance
@@ -141,7 +144,7 @@ jobs:
           # A pushed tag must already exist; a manual run creates it on the built commit.
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then target=(--verify-tag); else target=(--target "$GITHUB_SHA"); fi
           # The changelog of the version, followed by the generated notes (link to the full changelog).
-          gh release create "$TAG" dist/* \
+          gh release create "$TAG" "dist/ZzzTimer-$TAG.apk" "dist/ZzzTimer-$TAG.apk.sha256" \
             --repo "$GITHUB_REPOSITORY" \
             --title "ZzzTimer $TAG" \
             --notes-file "$NOTES" \

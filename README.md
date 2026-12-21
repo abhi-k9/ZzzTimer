@@ -145,8 +145,11 @@ to test a deadline across a clock correction. The [Android integration tests](ap
 run on Robolectric (API 35 and 37). The first run downloads both Android runtimes from Maven Central.
 Open `core/build/reports/tests/test/index.html` and `app/build/reports/tests/testDebugUnitTest/index.html`
 for details. Kotlin and Android lint warnings fail the build.
-CI also runs ktlint, and the workflow checks run zizmor. See the [CI workflow](.github/workflows/ci.yml)
-for tool versions and commands, and the [release guide](RELEASING.md) for signing and publication.
+
+[CI](.github/workflows/ci.yml) runs ktlint and uses [runner-specific Gradle settings](.github/gradle-ci.sh)
+for the same tasks. It caches dependencies separately from task outputs so a code edit only refreshes
+the smaller cache. Gradle checks task inputs before reusing results. The [release workflow](RELEASING.md)
+builds from scratch without restoring these caches. Workflow changes also run zizmor.
 
 ### Checking the timer on Android
 
