@@ -106,18 +106,47 @@ jobs:
           echo "$KTLINT_SHA256  $RUNNER_TEMP/ktlint.jar" | sha256sum --check --strict
           java -jar "$RUNNER_TEMP/ktlint.jar" --relative "**/*.kt" "**/*.kts"
 
-      # Also validates the Gradle wrapper checksum.
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          # The MIT licensed cache implementation, instead of the default proprietary one.
-          cache-provider: basic
-
       - name: Identify the checked-out source
         id: source
-        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+          wrapper=$(git rev-parse HEAD:gradle/wrapper/gradle-wrapper.properties)
+          echo "cache=ci-$RUNNER_OS-$RUNNER_ARCH-$wrapper" >> "$GITHUB_OUTPUT"
+
+      # The dependency report can finish first and save a partial Gradle cache. Full builds use their
+      # own keys so that snapshot cannot prevent us from saving the app's dependencies and transforms.
+      - name: Cache Gradle dependencies and transforms
+        id: dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/*/kotlin-dsl
+            ~/.gradle/caches/*/transforms
+            !~/.gradle/caches/**/*.lock
+          key: ${{ steps.source.outputs.cache }}-deps-${{ hashFiles('**/*.gradle.kts', 'gradle.properties', 'gradle/*.versions.toml') }}
+          restore-keys: ${{ steps.source.outputs.cache }}-deps-
+
+      # Validate the wrapper on every run. Only a complete miss needs the dependency report's seed cache.
+      # actions/cache returns 'true' for an exact hit, 'false' for a prefix hit and no output on a miss.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+          cache-disabled: ${{ steps.dependencies.outputs.cache-hit != '' }}
+
+      # Refresh the smaller task cache per tree without re-uploading dependencies. On a prefix hit,
+      # Gradle reuses only outputs whose inputs still match, including compiler and test classpaths.
+      - name: Cache Gradle task outputs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-*
+          key: ${{ steps.source.outputs.cache }}-tasks-${{ steps.source.outputs.tree }}
+          restore-keys: ${{ steps.source.outputs.cache }}-tasks-
 
       - name: Build, test & lint (${{ steps.source.outputs.tree }})
-        run: ./gradlew assembleDebug assembleRelease test lint --stacktrace --warning-mode all
+        run: .github/gradle-ci.sh assembleDebug assembleRelease test lint --stacktrace --warning-mode all
 
       - name: Upload debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

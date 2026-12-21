@@ -5,7 +5,9 @@
 Without a store file, Gradle produces an unsigned release APK. Keep the keystore outside the checkout.
 Supply credentials through user-level Gradle properties or environment variables. The GitHub workflow
 uses the `release` environment. Configure its protection rules in GitHub under **Settings → Environments**.
-Tests and lint run before the workflow decodes the keystore. Only the signing step receives the passwords.
+GitHub builds the unsigned APK, runs tests and checks lint in one Gradle invocation with shared caches disabled.
+After those checks and ZIP alignment pass, the workflow decodes the keystore and signs the same APK with
+Android's `apksigner`. Only that step receives the passwords. Local Gradle signing still uses the settings below.
 
 | Gradle property (`zzztimer.signing.…`) | Environment variable            | Release workflow secret                          |
 |----------------------------------------|---------------------------------|--------------------------------------------------|
